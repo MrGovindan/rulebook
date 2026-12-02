@@ -16,6 +16,10 @@ _Avoid_: Ruleset, config, policy file
 The file in a project that holds its **Rulebook**.
 _Avoid_: Config file, rules file
 
+**Rule name**:
+The short label a **Rule** carries in the **Rulebook file**, unique within it and shown in reports in place of the **Rule**'s text.
+_Avoid_: Id, title, label
+
 **Verdict**:
 The outcome for one file against one **Rule**: **pass** or **fail**, with its **Score**, or **not judged** when a **Fail fast** run stopped before reaching it. It passes when its **Score** is at or above the **Pass threshold**. A file the model left unanswered has no **Verdict**.
 _Avoid_: Result, finding, violation

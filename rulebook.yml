@@ -38,7 +38,8 @@ rules:
     files: ['src/**/*.ts']
     rule: >-
       No class in this file extends Error, TypeError or another built-in JavaScript error class;
-      errors are declared with Effect's Schema.TaggedError.
+      errors are declared with Effect's Schema.TaggedError. A file that declares no error
+      classes follows this rule.
 
   - name: Time is a Duration
     pass-threshold: 0.45

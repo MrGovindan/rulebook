@@ -103,6 +103,7 @@ bun check              # format check, lint, types and tests
 bun check --no-script  # types only
 bun test               # tests only
 bunx oxfmt             # format
+bun run rulebook       # check this repo's own files against its rulebook.yml (live, needs .env)
 ```
 
 The tests run offline against a fake decision model. Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before changing code.

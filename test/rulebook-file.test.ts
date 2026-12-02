@@ -161,6 +161,19 @@ describe('a run where the Rulebook file selects files by glob', () => {
   })
 })
 
+describe('a run with a given file that no Rule applies to', () => {
+  test('a missing file that no Rule applies to is never read, so it does not change the exit code', async () => {
+    const missing = fixture('scoped-out-missing.ts')
+    const { outcome, stdout, stderr } = await run([follows, missing, ...rulebookFlags('scoped.yml')], {
+      [follows]: { [rule]: 0.9 },
+    })
+
+    expect(outcome).toBe('succeeded')
+    expect(stdout).toEqual(['1 files follow all 1 rules.'])
+    expect(stderr).toEqual([])
+  })
+})
+
 describe('a run where the given paths are written differently', () => {
   const inner = fixture('nested/inner.ts')
 

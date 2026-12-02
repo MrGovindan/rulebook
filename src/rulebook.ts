@@ -110,7 +110,8 @@ export const checkFiles = (
 ) =>
   Effect.gen(function* () {
     const concurrency = yield* decodeConcurrency(concurrencyNumber)
-    const files = yield* readFiles(paths)
+    const pathsSomeRuleAppliesTo = Array.filter(paths, (path) => Array.some(rules, (rule) => rule.appliesTo(path)))
+    const files = yield* readFiles(pathsSomeRuleAppliesTo)
     return yield* judgeFiles(rules, files, concurrency, isFailFast)
   })
 

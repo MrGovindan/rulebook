@@ -11,14 +11,19 @@ A build-ready spec for the smallest provable rulebook POC: `bun src/cli.ts <file
 - Domain: developer tooling. Vocabulary lives in `GLOSSARY.md` (**Rule**, **Rulebook**).
 - Stack: Bun, Effect (consult the `effect` skill), Effect's decision-model AI module with Jev as the provider. Dev hygiene for this repo only: oxlint (strict), oxfmt, Effect language service.
 - Standing preference: KISS. Smallest POC first, extend later; consult `ponytail`. Don't overengineer.
-- The user will provide the Jev / TypeSafe API key in `.env` for dev testing.
+- Jev is reached through the user's OpenCode Go account; the key goes in `.env` as `OPENCODE_API_KEY`.
 - Tracker: local markdown. Research findings live on local `research/<name>` branches (no remote).
 
 ## Decisions so far
 
+- [Effect's decision-model AI module: what is the API?](issues/01-effect-decision-model-api.md): `effect/ai` `Decision` + `DecisionModel` in effect 4.2.0 (unstable); four kinds; answers carry no reason text.
+- [Jev: what is it and how does Effect talk to it?](issues/02-jev-provider.md): a text-free probability model via `@effect/ai-typesafe`; key in `TYPESAFE_API_KEY`; 64k tokens per request; no retries built in.
+- [Jev through OpenCode Go: which endpoint and provider?](issues/08-jev-via-opencode-go.md): same `@effect/ai-typesafe` client with Go's base URL, `OPENCODE_API_KEY`, model `jev-1.14`; the same key offers text models.
+- [Put the Jev API key in .env](issues/04-api-key-in-env.md): `OPENCODE_API_KEY` is set in a gitignored `.env`.
+
 ## Not yet specified
 
-- Large files: what happens when a file is bigger than Jev's context or request limit (skip, truncate, fail). Depends on the limits the research finds.
+- Large files: what happens when a file is bigger than Jev's context or request limit (skip, truncate, fail). Limits are known (64k tokens per request, 262k with long context); the policy is still open.
 - Concurrency and cost: whether files are judged in parallel, and how many at once. Wait until the prototype shows real latency.
 - First extensions after the POC: the order in which to add a rulebook file, several rules, staged mode and output formats. Plan these once the POC spec is locked.
 

@@ -8,7 +8,7 @@ Read `CODING_STANDARDS.md` before writing or reviewing code.
 
 Format with `bunx oxfmt` and nothing else: Prettier wraps lines that oxfmt keeps on one line, and oxfmt doesn't undo it.
 
-Tests run offline against a fake `DecisionModel`. A live run calls Jev and needs `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL` in `.env`; copy `.env.example`, which points at OpenCode Go.
+Tests run offline against a fake `DecisionModel`. A live run calls Jev and needs `RULEBOOK_JEV_API_URL`, `RULEBOOK_JEV_API_KEY` and `RULEBOOK_JEV_MODEL` in `.env`; copy `.env.example`, which points at OpenCode Go.
 
 ## Agent skills
 

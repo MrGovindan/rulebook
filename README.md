@@ -24,12 +24,12 @@ Or run it without installing: `npx @constrained/rulebook <files...> --rule "<rul
 Then put the Jev credentials in a `.env` in the directory you run it from, or in your environment:
 
 ```sh
-JEV_API_URL=https://opencode.ai/inference/go/systemone/v1
-JEV_API_KEY=<your key>
-JEV_MODEL=jev-1.14
+RULEBOOK_JEV_API_URL=https://opencode.ai/inference/go/systemone/v1
+RULEBOOK_JEV_API_KEY=<your key>
+RULEBOOK_JEV_MODEL=jev-1.14
 ```
 
-Rulebook needs all three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL`. If any is unset or blank, it warns on stderr which ones are missing, judges no files and exits `0`, so a missing `.env` doesn't block a commit or a CI run. Rulebook reads `.env` from the directory you run it in, and a variable set in the environment wins over the same one in `.env`.
+Rulebook needs all three of `RULEBOOK_JEV_API_URL`, `RULEBOOK_JEV_API_KEY` and `RULEBOOK_JEV_MODEL`. If any is unset or blank, it warns on stderr which ones are missing, judges no files and exits `0`, so a missing `.env` doesn't block a commit or a CI run. Rulebook reads `.env` from the directory you run it in, and a variable set in the environment wins over the same one in `.env`.
 
 ## Usage
 
@@ -113,7 +113,7 @@ The exit code fails the commit when a file breaks a Rule or Rulebook can't finis
 
 ```sh
 bun install
-cp .env.example .env   # then fill in JEV_API_KEY, for live runs
+cp .env.example .env   # then fill in RULEBOOK_JEV_API_KEY, for live runs
 ```
 
 ```sh

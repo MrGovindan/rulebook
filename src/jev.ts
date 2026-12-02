@@ -9,26 +9,28 @@ const USER_AGENT = 'rulebook/0.0.0'
 const isNotBlank = (value: string) => value.trim() !== ''
 
 const JevCredentials = Config.all({
-  JEV_API_URL: Config.option(Config.String('JEV_API_URL')).pipe(Config.map(Option.filter(isNotBlank))),
-  JEV_API_KEY: Config.option(Config.Redacted('JEV_API_KEY')).pipe(
+  RULEBOOK_JEV_API_URL: Config.option(Config.String('RULEBOOK_JEV_API_URL')).pipe(
+    Config.map(Option.filter(isNotBlank)),
+  ),
+  RULEBOOK_JEV_API_KEY: Config.option(Config.Redacted('RULEBOOK_JEV_API_KEY')).pipe(
     Config.map(Option.filter((apiKey) => isNotBlank(Redacted.value(apiKey)))),
   ),
-  JEV_MODEL: Config.option(Config.String('JEV_MODEL')).pipe(Config.map(Option.filter(isNotBlank))),
+  RULEBOOK_JEV_MODEL: Config.option(Config.String('RULEBOOK_JEV_MODEL')).pipe(Config.map(Option.filter(isNotBlank))),
 })
 
 interface JevCredentials {
-  readonly JEV_API_URL: string
-  readonly JEV_API_KEY: Redacted.Redacted
-  readonly JEV_MODEL: string
+  readonly RULEBOOK_JEV_API_URL: string
+  readonly RULEBOOK_JEV_API_KEY: Redacted.Redacted
+  readonly RULEBOOK_JEV_MODEL: string
 }
 
 const connectToJev = (credentials: JevCredentials) =>
   Layer.effect(DecisionModelAccess, Effect.map(Effect.service(DecisionModel.DecisionModel), Result.succeed)).pipe(
-    Layer.provide(TypeSafeDecisionModel.model(credentials.JEV_MODEL)),
+    Layer.provide(TypeSafeDecisionModel.model(credentials.RULEBOOK_JEV_MODEL)),
     Layer.provide(
       TypeSafeClient.layer({
-        apiUrl: credentials.JEV_API_URL,
-        apiKey: credentials.JEV_API_KEY,
+        apiUrl: credentials.RULEBOOK_JEV_API_URL,
+        apiKey: credentials.RULEBOOK_JEV_API_KEY,
         transformClient: HttpClient.mapRequest(HttpClientRequest.setHeader('User-Agent', USER_AGENT)),
       }),
     ),

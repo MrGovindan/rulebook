@@ -7,25 +7,30 @@ describe('a run without the Jev credentials', () => {
   test('a missing key skips the check with a warning, judges nothing and succeeds', async () => {
     const { outcome, stdout, stderr, modelCalls } = await runWithoutCredentials(
       [follows, breaks, '--rule', rule],
-      ['JEV_API_KEY'],
+      ['RULEBOOK_JEV_API_KEY'],
     )
 
     expect(outcome).toBe('succeeded')
     expect(stdout).toEqual([])
-    expect(stderr).toEqual([formatMissingCredentials(new MissingCredentials({ keys: ['JEV_API_KEY'] }))])
+    expect(stderr).toEqual([formatMissingCredentials(new MissingCredentials({ keys: ['RULEBOOK_JEV_API_KEY'] }))])
     expect(modelCalls).toBe(0)
   })
 
   test('the warning names every missing key', async () => {
-    const { stderr } = await runWithoutCredentials([follows, '--rule', rule], ['JEV_API_URL', 'JEV_MODEL'])
+    const { stderr } = await runWithoutCredentials(
+      [follows, '--rule', rule],
+      ['RULEBOOK_JEV_API_URL', 'RULEBOOK_JEV_MODEL'],
+    )
 
-    expect(stderr).toEqual([formatMissingCredentials(new MissingCredentials({ keys: ['JEV_API_URL', 'JEV_MODEL'] }))])
+    expect(stderr).toEqual([
+      formatMissingCredentials(new MissingCredentials({ keys: ['RULEBOOK_JEV_API_URL', 'RULEBOOK_JEV_MODEL'] })),
+    ])
   })
 
   test('no Rule applies to any file, so there is nothing to skip and no warning', async () => {
     const { outcome, stdout, stderr } = await runWithoutCredentials(
       [follows, breaks, '--rulebook', fixture('nobody.yml')],
-      ['JEV_API_KEY'],
+      ['RULEBOOK_JEV_API_KEY'],
     )
 
     expect(outcome).toBe('succeeded')
@@ -35,7 +40,7 @@ describe('a run without the Jev credentials', () => {
 
   test('an unreadable file is still a tool error', async () => {
     const missing = fixture('does-not-exist.ts')
-    const { outcome, stderr } = await runWithoutCredentials([missing, '--rule', rule], ['JEV_API_KEY'])
+    const { outcome, stderr } = await runWithoutCredentials([missing, '--rule', rule], ['RULEBOOK_JEV_API_KEY'])
 
     expect(outcome).toBe('hit a tool error')
     expect(stderr).toHaveLength(1)

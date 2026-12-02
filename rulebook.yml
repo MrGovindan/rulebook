@@ -55,7 +55,7 @@ rules:
     rule: >-
       Values read from the environment with Effect's Config module have no defaults: no
       Config.withDefault or fallback on a Config. Config.option is allowed only for the Jev
-      credentials (JEV_*), whose absence makes the run warn and judge nothing. Defaults on CLI
+      credentials (RULEBOOK_JEV_*), whose absence makes the run warn and judge nothing. Defaults on CLI
       flags are not Config and are fine, and a file that never reads Config follows the rule.
 
   - name: Services are provided once at the root

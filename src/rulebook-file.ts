@@ -145,8 +145,7 @@ const describePath = (path: ReadonlyArray<PropertyKey | { readonly key: Property
     return typeof key === 'string' ? `[${JSON.stringify(key)}]` : `[${String(key)}]`
   }).join('')
 
-// The paths a Rule applies to are matched relative to the Rulebook file's directory.
-// PathFilter throws on a path that climbs out of that directory, so those are dropped first.
+// PathFilter throws on a path that climbs out of the Rulebook file's directory, so those are dropped first.
 const appliesToFilesOf = (patterns: ReadonlyArray<string>, directory: string, path: Path.Path) => {
   const filter = PathFilter.select(patterns)
   return (givenPath: string) => {

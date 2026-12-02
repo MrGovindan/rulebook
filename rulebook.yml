@@ -1,0 +1,96 @@
+rules:
+  - name: Comments explain why
+    pass-threshold: 0.4
+    files: ['src/**/*.ts']
+    rule: >-
+      Comments explain why the code is the way it is, never what it does or how it works.
+      A file with no comments follows this rule.
+
+  - name: Absence is an Option
+    pass-threshold: 0.5
+    files: ['src/**/*.ts']
+    rule: >-
+      A value that may be absent is an Effect Option. No function signature, field or variable
+      of this code's own uses `T | undefined` or checks against undefined to represent absence.
+
+  - name: No hand-rolled outcome unions
+    pass-threshold: 0.35
+    files: ['src/**/*.ts']
+    rule: >-
+      Absence is an Effect Option and an outcome that succeeds or fails is a Result; the code
+      defines no hand-rolled union like Found | Missing for either.
+
+  - name: No switch statements
+    pass-threshold: 0.5
+    files: ['src/**/*.ts']
+    rule: >-
+      The file contains no switch statement.
+
+  - name: No array index access
+    pass-threshold: 0.5
+    files: ['src/**/*.ts']
+    rule: >-
+      The code never reads an array element with square-bracket index access such as items[0],
+      list[i] or matches[1]; it uses Effect's Array.get, Array.head, Array.findFirst and the like.
+
+  - name: Errors are Schema.TaggedError
+    pass-threshold: 0.4
+    files: ['src/**/*.ts']
+    rule: >-
+      No class in this file extends Error, TypeError or another built-in JavaScript error class;
+      errors are declared with Effect's Schema.TaggedError.
+
+  - name: Time is a Duration
+    pass-threshold: 0.45
+    files: ['src/**/*.ts']
+    rule: >-
+      Times and durations, such as timeouts, delays and intervals, are Effect Duration or
+      DateTime.Utc values, never bare numbers of milliseconds or seconds and never JavaScript
+      Date objects.
+
+  - name: Every Config key is required
+    pass-threshold: 0.3
+    files: ['src/**/*.ts']
+    rule: >-
+      Values read from the environment with Effect's Config module are all required: no
+      Config.withDefault, Config.option or fallback on a Config. Defaults on CLI flags are not
+      Config and are fine.
+
+  - name: Services are provided once at the root
+    pass-threshold: 0.35
+    files: ['src/**/*.ts', '!src/main.ts']
+    rule: >-
+      Code gets its dependencies by yielding services from the context. It never provides a
+      Layer or a service to an individual call with Effect.provide; that wiring happens once,
+      at the program's entry point.
+
+  - name: Only the entry point prints
+    pass-threshold: 0.5
+    files: ['src/**/*.ts', '!src/main.ts', '!src/cli.ts']
+    rule: >-
+      Outside the program's entry point, code never writes output or ends the process: no
+      Console.log, Console.error, console.*, Effect.log, Effect.logError or process.exit.
+      Failures are returned as typed errors.
+
+  - name: cli.ts exports only the Command
+    pass-threshold: 0.5
+    files: ['src/cli.ts']
+    rule: >-
+      This module exports the Command and nothing else: it builds and provides no layers, and
+      does not run the Command.
+
+  - name: Tests run the Command
+    pass-threshold: 0.4
+    files: ['test/**/*.test.ts']
+    rule: >-
+      Every test runs the whole command through the shared run helper with the arguments a user
+      would type, and asserts on the outcome, stdout or stderr. No test calls an internal
+      function directly to check its return value.
+
+  - name: The decision model is the only fake
+    pass-threshold: 0.4
+    files: ['test/**/*.test.ts']
+    rule: >-
+      The tests use no mocks: no mock.module, spyOn or mock() from bun:test, and no fake of the
+      file system or the reporting code. The only fake is the DecisionModel layer inside the
+      shared run helper.

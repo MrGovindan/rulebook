@@ -5,5 +5,6 @@ export default {
     'oxlint --fix --deny-warnings --disable-nested-config',
     () => 'bun check --no-script',
     () => 'bun test',
+    'bun src/main.ts',
   ],
 }

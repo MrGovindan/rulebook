@@ -19,18 +19,6 @@ export type Concurrency = typeof Concurrency.Type
 
 export const DEFAULT_CONCURRENCY = Concurrency.make(8)
 
-export class EmptyRule extends Schema.TaggedError<EmptyRule, { readonly brand: unique symbol }>()('EmptyRule', {}) {}
-
-export class InvalidPassThreshold extends Schema.TaggedError<InvalidPassThreshold, { readonly brand: unique symbol }>()(
-  'InvalidPassThreshold',
-  {},
-) {}
-
-export class InvalidConcurrency extends Schema.TaggedError<InvalidConcurrency, { readonly brand: unique symbol }>()(
-  'InvalidConcurrency',
-  {},
-) {}
-
 export class UnreadableFile extends Schema.TaggedError<UnreadableFile, { readonly brand: unique symbol }>()(
   'UnreadableFile',
   {
@@ -69,15 +57,7 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 
-export type ToolError =
-  | EmptyRule
-  | InvalidPassThreshold
-  | InvalidConcurrency
-  | UnreadableFile
-  | BrokenRulebookFile
-  | NoRulebookFile
-  | RuleAndRulebookConflict
-  | UnansweredFile
+export type ToolError = UnreadableFile | BrokenRulebookFile | NoRulebookFile | RuleAndRulebookConflict | UnansweredFile
 
 export interface RulebookRule {
   readonly name: RuleName
@@ -111,18 +91,14 @@ interface SourceFile {
 export const checkFiles = (
   paths: ReadonlyArray<string>,
   rules: ReadonlyArray<RulebookRule>,
-  concurrencyNumber: number,
+  concurrency: Concurrency,
   isFailFast: boolean,
 ) =>
   Effect.gen(function* () {
-    const concurrency = yield* decodeConcurrency(concurrencyNumber)
     const pathsSomeRuleAppliesTo = Array.filter(paths, (path) => Array.some(rules, (rule) => rule.appliesTo(path)))
     const files = yield* readFiles(pathsSomeRuleAppliesTo)
     return yield* judgeFiles(rules, files, concurrency, isFailFast)
   })
-
-const decodeConcurrency = (concurrencyNumber: number) =>
-  Schema.decodeEffect(Concurrency)(concurrencyNumber).pipe(Effect.mapError(() => new InvalidConcurrency()))
 
 const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
 

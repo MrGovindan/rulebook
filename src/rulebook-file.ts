@@ -2,13 +2,14 @@ import { Array, Effect, FileSystem, Option, Path, PathFilter, Schema, SchemaIssu
 import { Yaml } from 'effect/encoding'
 import {
   BrokenRulebookFile,
-  EmptyRule,
-  InvalidPassThreshold,
+  DEFAULT_PASS_THRESHOLD,
   NoRulebookFile,
+  PassThreshold,
+  Rule,
   RuleAndRulebookConflict,
+  RuleName,
   UnreadableFile,
 } from './rulebook.ts'
-import { DEFAULT_PASS_THRESHOLD, PassThreshold, Rule, RuleName } from './rulebook.ts'
 import type { RulebookRule } from './rulebook.ts'
 
 const RulebookFileRule = Schema.Struct({
@@ -31,18 +32,12 @@ const RulebookFile = Schema.Struct({
   rules: Schema.Array(RulebookFileRule).check(Schema.isMinLength(1), hasUniqueNames),
 })
 
-type RulebookFileError =
-  | EmptyRule
-  | InvalidPassThreshold
-  | NoRulebookFile
-  | RuleAndRulebookConflict
-  | UnreadableFile
-  | BrokenRulebookFile
+type RulebookFileError = NoRulebookFile | RuleAndRulebookConflict | UnreadableFile | BrokenRulebookFile
 
 export interface RuleSource {
-  readonly maybeRuleText: Option.Option<string>
+  readonly maybeRule: Option.Option<Rule>
   readonly maybeGivenRulebookFilePath: Option.Option<string>
-  readonly maybePassThresholdNumber: Option.Option<number>
+  readonly maybePassThreshold: Option.Option<PassThreshold>
 }
 
 export interface RulesRead {
@@ -53,18 +48,18 @@ export interface RulesRead {
 export const RULEBOOK_FILE_NAME = 'rulebook.yml'
 
 export const readRules = ({
-  maybeRuleText,
+  maybeRule,
   maybeGivenRulebookFilePath,
-  maybePassThresholdNumber,
+  maybePassThreshold,
 }: RuleSource): Effect.Effect<RulesRead, RulebookFileError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const isRuleAndRulebookConflicting = Option.isSome(maybeRuleText) && Option.isSome(maybeGivenRulebookFilePath)
+    const isRuleAndRulebookConflicting = Option.isSome(maybeRule) && Option.isSome(maybeGivenRulebookFilePath)
     if (isRuleAndRulebookConflicting) {
       return yield* new RuleAndRulebookConflict()
     }
-    if (Option.isSome(maybeRuleText)) {
-      const passThresholdNumber = Option.getOrElse(maybePassThresholdNumber, () => DEFAULT_PASS_THRESHOLD)
-      const rules = yield* readRuleFromFlags(maybeRuleText.value, passThresholdNumber)
+    if (Option.isSome(maybeRule)) {
+      const passThreshold = Option.getOrElse(maybePassThreshold, () => DEFAULT_PASS_THRESHOLD)
+      const rules = [makeRuleFromFlags(maybeRule.value, passThreshold)]
       return { rules, maybeRulebookFilePath: Option.none() }
     }
     const rulebookFilePath = yield* Option.match(maybeGivenRulebookFilePath, {
@@ -99,14 +94,12 @@ const isRegularFile = (fileSystem: FileSystem.FileSystem, candidate: string) =>
     Effect.orElseSucceed(() => false),
   )
 
-const readRuleFromFlags = (ruleText: string, passThresholdNumber: number) =>
-  Effect.gen(function* () {
-    const rule = yield* Schema.decodeEffect(Rule)(ruleText).pipe(Effect.mapError(() => new EmptyRule()))
-    const passThreshold = yield* Schema.decodeEffect(PassThreshold)(passThresholdNumber).pipe(
-      Effect.mapError(() => new InvalidPassThreshold()),
-    )
-    return [{ name: RuleName.make(rule), rule, passThreshold, appliesTo: () => true }]
-  })
+const makeRuleFromFlags = (rule: Rule, passThreshold: PassThreshold): RulebookRule => ({
+  name: RuleName.make(rule),
+  rule,
+  passThreshold,
+  appliesTo: () => true,
+})
 
 const readRulebookFile = (rulebookFilePath: string) =>
   Effect.gen(function* () {

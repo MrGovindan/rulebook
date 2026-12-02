@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { INVALID_CONCURRENCY_LINE } from '../src/report.ts'
 import { DEFAULT_CONCURRENCY } from '../src/rulebook.ts'
 import { alsoBreaks, alsoFollows, breaks, follows, otherRule, rule, run, twoRules } from './support.ts'
 
@@ -33,22 +32,22 @@ describe('a run with a concurrency', () => {
 
 describe('a run with a bad concurrency', () => {
   test.each(['0', '-1'])('the concurrency is less than 1 (%j)', async (concurrency) => {
-    const { outcome, stdout, stderr, modelCalls } = await run([follows, '--rule', rule, '--concurrency', concurrency], {
+    const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--concurrency', concurrency], {
       [follows]: { [rule]: 0.9 },
     })
 
     expect(outcome).toBe('hit a tool error')
-    expect(stdout).toEqual([])
-    expect(stderr).toEqual([INVALID_CONCURRENCY_LINE])
+    expect(stderr.join('\n')).toContain('Invalid value for flag --concurrency')
     expect(modelCalls).toBe(0)
   })
 
   test.each(['abc', '1.5'])('the concurrency is not a whole number (%j)', async (concurrency) => {
-    const { outcome, modelCalls } = await run([follows, '--rule', rule, '--concurrency', concurrency], {
+    const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--concurrency', concurrency], {
       [follows]: { [rule]: 0.9 },
     })
 
     expect(outcome).toBe('hit a tool error')
+    expect(stderr.join('\n')).toContain('Invalid value for flag --concurrency')
     expect(modelCalls).toBe(0)
   })
 })

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { INVALID_PASS_THRESHOLD_LINE } from '../src/report.ts'
 import { follows, rule, run } from './support.ts'
 
 describe('a run with a pass threshold', () => {
@@ -31,25 +30,22 @@ describe('a run with a pass threshold', () => {
 
 describe('a run with a bad pass threshold', () => {
   test.each(['0', '1', '1.5', '-0.1'])('the pass threshold is not between 0 and 1 (%j)', async (passThreshold) => {
-    const { outcome, stdout, stderr, modelCalls } = await run(
-      [follows, '--rule', rule, '--pass-threshold', passThreshold],
-      {
-        [follows]: { [rule]: 0.9 },
-      },
-    )
-
-    expect(outcome).toBe('hit a tool error')
-    expect(stdout).toEqual([])
-    expect(stderr).toEqual([INVALID_PASS_THRESHOLD_LINE])
-    expect(modelCalls).toBe(0)
-  })
-
-  test('the pass threshold is not a number', async () => {
-    const { outcome, modelCalls } = await run([follows, '--rule', rule, '--pass-threshold', 'abc'], {
+    const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--pass-threshold', passThreshold], {
       [follows]: { [rule]: 0.9 },
     })
 
     expect(outcome).toBe('hit a tool error')
+    expect(stderr.join('\n')).toContain('Invalid value for flag --pass-threshold')
+    expect(modelCalls).toBe(0)
+  })
+
+  test('the pass threshold is not a number', async () => {
+    const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--pass-threshold', 'abc'], {
+      [follows]: { [rule]: 0.9 },
+    })
+
+    expect(outcome).toBe('hit a tool error')
+    expect(stderr.join('\n')).toContain('Invalid value for flag --pass-threshold')
     expect(modelCalls).toBe(0)
   })
 })

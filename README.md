@@ -56,7 +56,7 @@ No switch statements
 1 of 5 files break 1 of 3 rules.
 ```
 
-Errors and warnings go to stderr, prefixed with `rulebook:`.
+Errors and warnings go to stderr, prefixed with `rulebook:`. A bad flag value is the exception: rulebook prints the usage and the parser's error for that flag, and exits `2`.
 
 ## The Rulebook file
 

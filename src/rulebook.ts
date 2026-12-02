@@ -4,6 +4,9 @@ import { Decision, DecisionModel } from 'effect/ai'
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
 export type Rule = typeof Rule.Type
 
+export const RuleName = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('RuleName'))
+export type RuleName = typeof RuleName.Type
+
 export const PassThreshold = Schema.Finite.check(
   Schema.isBetween({ minimum: 0, maximum: 1, exclusiveMinimum: true, exclusiveMaximum: true }),
 ).pipe(Schema.brand('PassThreshold'))
@@ -37,6 +40,19 @@ export class UnreadableFile extends Schema.TaggedError<UnreadableFile, { readonl
   },
 ) {}
 
+export class BrokenRulebookFile extends Schema.TaggedError<BrokenRulebookFile, { readonly brand: unique symbol }>()(
+  'BrokenRulebookFile',
+  {
+    path: Schema.String,
+    problems: Schema.Array(Schema.String),
+  },
+) {}
+
+export class NoRulebookGiven extends Schema.TaggedError<NoRulebookGiven, { readonly brand: unique symbol }>()(
+  'NoRulebookGiven',
+  {},
+) {}
+
 export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonly brand: unique symbol }>()(
   'UnansweredFile',
   {
@@ -48,11 +64,25 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 
-export type ToolError = EmptyRule | InvalidPassThreshold | InvalidConcurrency | UnreadableFile | UnansweredFile
+export type ToolError =
+  | EmptyRule
+  | InvalidPassThreshold
+  | InvalidConcurrency
+  | UnreadableFile
+  | BrokenRulebookFile
+  | NoRulebookGiven
+  | UnansweredFile
+
+export interface RulebookRule {
+  readonly name: RuleName
+  readonly rule: Rule
+  readonly passThreshold: PassThreshold
+  readonly appliesTo: (path: string) => boolean
+}
 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
-  rule: Rule,
+  ruleName: RuleName,
   judgment: Schema.Option(Schema.Struct({ score: Schema.Finite, isPass: Schema.Boolean })),
 }) {}
 
@@ -63,7 +93,7 @@ export const isFailing = (verdict: Verdict) => Option.isSome(failingJudgment(ver
 class FailedFast extends Schema.TaggedError<FailedFast, { readonly brand: unique symbol }>()('FailedFast', {}) {}
 
 interface Pair {
-  readonly rule: Rule
+  readonly rule: RulebookRule
   readonly file: SourceFile
 }
 
@@ -74,27 +104,15 @@ interface SourceFile {
 
 export const checkFiles = (
   paths: ReadonlyArray<string>,
-  ruleTexts: ReadonlyArray<string>,
-  passThresholdNumber: number,
+  rules: ReadonlyArray<RulebookRule>,
   concurrencyNumber: number,
   isFailFast: boolean,
 ) =>
   Effect.gen(function* () {
-    const rules = yield* decodeRules(ruleTexts)
-    const passThreshold = yield* decodePassThreshold(passThresholdNumber)
     const concurrency = yield* decodeConcurrency(concurrencyNumber)
-    const files = yield* readFiles(Array.dedupe(paths))
-    return yield* judgeFiles(rules, files, passThreshold, concurrency, isFailFast)
+    const files = yield* readFiles(paths)
+    return yield* judgeFiles(rules, files, concurrency, isFailFast)
   })
-
-const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
-  Effect.forEach(ruleTexts, decodeRule).pipe(Effect.map(Array.dedupe))
-
-const decodeRule = (ruleText: string) =>
-  Schema.decodeEffect(Rule)(ruleText).pipe(Effect.mapError(() => new EmptyRule()))
-
-const decodePassThreshold = (passThresholdNumber: number) =>
-  Schema.decodeEffect(PassThreshold)(passThresholdNumber).pipe(Effect.mapError(() => new InvalidPassThreshold()))
 
 const decodeConcurrency = (concurrencyNumber: number) =>
   Schema.decodeEffect(Concurrency)(concurrencyNumber).pipe(Effect.mapError(() => new InvalidConcurrency()))
@@ -116,17 +134,21 @@ const readFile = (path: string) =>
   })
 
 const judgeFiles = (
-  rules: ReadonlyArray<Rule>,
+  rules: ReadonlyArray<RulebookRule>,
   files: ReadonlyArray<SourceFile>,
-  passThreshold: PassThreshold,
   concurrency: Concurrency,
   isFailFast: boolean,
 ) =>
   Effect.gen(function* () {
     const completed = yield* Ref.make<ReadonlyArray<Verdict>>([])
-    const pairs = Array.flatMap(rules, (rule) => Array.map(files, (file) => ({ rule, file })))
+    const pairs = Array.flatMap(rules, (rule) =>
+      Array.map(
+        Array.filter(files, (file) => rule.appliesTo(file.path)),
+        (file) => ({ rule, file }),
+      ),
+    )
     const judgments = Array.map(pairs, ({ rule, file }: Pair) =>
-      judgeFile(rule, file, passThreshold).pipe(
+      judgeFile(rule, file).pipe(
         Effect.tap((verdict) => Ref.update(completed, Array.append(verdict))),
         Effect.filterOrFail(
           (verdict) => !isFailing(verdict) || !isFailFast,
@@ -139,8 +161,8 @@ const judgeFiles = (
         Ref.get(completed).pipe(
           Effect.map((done) =>
             Array.map(pairs, ({ rule, file }: Pair) =>
-              Array.findFirst(done, (verdict) => verdict.rule === rule && verdict.path === file.path).pipe(
-                Option.getOrElse(() => new Verdict({ path: file.path, rule, judgment: Option.none() })),
+              Array.findFirst(done, (verdict) => verdict.ruleName === rule.name && verdict.path === file.path).pipe(
+                Option.getOrElse(() => new Verdict({ path: file.path, ruleName: rule.name, judgment: Option.none() })),
               ),
             ),
           ),
@@ -149,7 +171,7 @@ const judgeFiles = (
     )
   })
 
-const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =>
+const judgeFile = ({ name, rule, passThreshold }: RulebookRule, file: SourceFile) =>
   Effect.gen(function* () {
     const response = yield* DecisionModel.decide(followsTheRule(rule), { input: file }).pipe(
       Effect.mapError(
@@ -159,7 +181,7 @@ const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =
     const score = response.answers.follows.probability
     return new Verdict({
       path: file.path,
-      rule,
+      ruleName: name,
       judgment: Option.some({ score, isPass: score >= passThreshold }),
     })
   })

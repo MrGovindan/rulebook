@@ -13,6 +13,9 @@ export const breaks = fixture('breaks.ts')
 export const alsoBreaks = fixture('also-breaks.ts')
 export const rule = 'Never use the any type.'
 export const otherRule = 'Every function has a doc comment.'
+export const ruleName = 'No any type'
+export const otherRuleName = 'Doc comments'
+export const twoRules = fixture('two-rules.yml')
 
 const jevUnavailable = AiError.make({
   module: 'DecisionModel',

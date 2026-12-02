@@ -1,0 +1,9 @@
+rules:
+  - name: First reading
+    pass-threshold: 0.5
+    files: ['*.ts']
+    rule: Never use the any type.
+  - name: Second reading
+    pass-threshold: 0.5
+    files: ['*.ts']
+    rule: Never use the any type.

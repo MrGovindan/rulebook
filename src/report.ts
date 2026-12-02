@@ -1,10 +1,10 @@
 import { Array, Match, Option } from 'effect'
 import { failingJudgment } from './rulebook.ts'
-import type { Rule, ToolError, Verdict } from './rulebook.ts'
+import type { RuleName, ToolError, Verdict } from './rulebook.ts'
 
 interface FailingVerdict {
   readonly path: string
-  readonly rule: Rule
+  readonly ruleName: RuleName
   readonly score: number
 }
 
@@ -14,12 +14,17 @@ export const formatNotJudged = (notJudged: number, total: number) =>
 const toFailingVerdict = (verdict: Verdict) =>
   Option.map(failingJudgment(verdict), ({ score }): FailingVerdict => ({
     path: verdict.path,
-    rule: verdict.rule,
+    ruleName: verdict.ruleName,
     score,
   }))
 
-export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<string> => {
-  const rules = Array.dedupe(Array.map(verdicts, (verdict) => verdict.rule))
+export const formatNoRuleApplies = (fileCount: number) => `No rule applies to any of the ${fileCount} files.`
+
+export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>, fileCount: number): ReadonlyArray<string> => {
+  if (Array.isReadonlyArrayEmpty(verdicts)) {
+    return [formatNoRuleApplies(fileCount)]
+  }
+  const ruleNames = Array.dedupe(Array.map(verdicts, (verdict) => verdict.ruleName))
   const files = Array.dedupe(Array.map(verdicts, (verdict) => verdict.path))
   const failing = Array.getSomes(Array.map(verdicts, toFailingVerdict))
   const notJudged = Array.filter(verdicts, (verdict) => Option.isNone(verdict.judgment))
@@ -28,36 +33,42 @@ export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<
     : []
   const hasFailingFile = Array.isReadonlyArrayNonEmpty(failing)
   if (!hasFailingFile) {
-    return [`${files.length} files follow all ${rules.length} rules.`]
+    return [`${files.length} files follow all ${ruleNames.length} rules.`]
   }
-  const brokenRules = Array.filter(rules, (rule) => Array.some(failing, (verdict) => verdict.rule === rule))
+  const brokenRuleNames = Array.filter(ruleNames, (ruleName) =>
+    Array.some(failing, (verdict) => verdict.ruleName === ruleName),
+  )
   const failingFiles = Array.dedupe(Array.map(failing, (verdict) => verdict.path))
   return [
-    ...Array.flatMap(brokenRules, (rule) => formatBrokenRule(rule, failing)),
-    `${failingFiles.length} of ${files.length} files break ${brokenRules.length} of ${rules.length} rules.`,
+    ...Array.flatMap(brokenRuleNames, (ruleName) => formatBrokenRule(ruleName, failing)),
+    `${failingFiles.length} of ${files.length} files break ${brokenRuleNames.length} of ${ruleNames.length} rules.`,
     ...notJudgedLines,
   ]
 }
 
-const formatBrokenRule = (rule: Rule, failing: ReadonlyArray<FailingVerdict>) => {
-  const failingForRule = Array.filter(failing, (verdict) => verdict.rule === rule)
-  return [rule, ...Array.map(failingForRule, (verdict) => `  ${formatFailingVerdict(verdict)}`)]
+const formatBrokenRule = (ruleName: RuleName, failing: ReadonlyArray<FailingVerdict>) => {
+  const failingForRule = Array.filter(failing, (verdict) => verdict.ruleName === ruleName)
+  return [ruleName, ...Array.map(failingForRule, (verdict) => `  ${formatFailingVerdict(verdict)}`)]
 }
 
 export const INVALID_PASS_THRESHOLD_LINE = 'rulebook: --pass-threshold must be greater than 0 and less than 1'
 
+export const NO_RULEBOOK_GIVEN_LINE = 'rulebook: pass --rule or --rulebook'
+
 export const INVALID_CONCURRENCY_LINE = 'rulebook: --concurrency must be a whole number of at least 1'
 
-export const formatToolError = (error: ToolError): string =>
+export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
   Match.value(error).pipe(
-    Match.tag('EmptyRule', () => 'rulebook: --rule must not be empty'),
-    Match.tag('InvalidPassThreshold', () => INVALID_PASS_THRESHOLD_LINE),
-    Match.tag('InvalidConcurrency', () => INVALID_CONCURRENCY_LINE),
-    Match.tag(
-      'UnreadableFile',
-      'UnansweredFile',
-      ({ path, reason, description }) => `rulebook: ${path}: ${reason}: ${description}`,
+    Match.tag('EmptyRule', () => ['rulebook: --rule must not be empty']),
+    Match.tag('NoRulebookGiven', () => [NO_RULEBOOK_GIVEN_LINE]),
+    Match.tag('InvalidPassThreshold', () => [INVALID_PASS_THRESHOLD_LINE]),
+    Match.tag('InvalidConcurrency', () => [INVALID_CONCURRENCY_LINE]),
+    Match.tag('BrokenRulebookFile', ({ path, problems }) =>
+      Array.map(problems, (problem) => `rulebook: ${path}: ${problem}`),
     ),
+    Match.tag('UnreadableFile', 'UnansweredFile', ({ path, reason, description }) => [
+      `rulebook: ${path}: ${reason}: ${description}`,
+    ]),
     Match.exhaustive,
   )
 

@@ -1,0 +1,9 @@
+rules:
+  - name: No any type
+    pass-threshold: 0.7
+    files: ['*.ts']
+    rule: Never use the any type.
+  - name: Doc comments
+    pass-threshold: 0.3
+    files: ['*.ts']
+    rule: Every function has a doc comment.

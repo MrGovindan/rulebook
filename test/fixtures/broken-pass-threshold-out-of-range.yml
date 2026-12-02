@@ -1,0 +1,5 @@
+rules:
+  - name: No any type
+    pass-threshold: 1
+    files: ['*.ts']
+    rule: Never use the any type.

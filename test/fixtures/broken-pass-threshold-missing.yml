@@ -1,0 +1,4 @@
+rules:
+  - name: No any type
+    files: ['*.ts']
+    rule: Never use the any type.

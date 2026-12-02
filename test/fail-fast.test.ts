@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { formatNotJudged } from '../src/report.ts'
-import { alsoFollows, breaks, follows, JEV_UNAVAILABLE, otherRule, rule, run } from './support.ts'
+import {
+  alsoFollows,
+  breaks,
+  follows,
+  JEV_UNAVAILABLE,
+  otherRule,
+  otherRuleName,
+  rule,
+  run,
+  twoRules,
+} from './support.ts'
 
 const answers = { [breaks]: { [rule]: 0.12 }, [follows]: { [rule]: 0.9 }, [alsoFollows]: { [rule]: 0.9 } }
 const breaksFirst = [breaks, follows, alsoFollows]
@@ -39,10 +49,10 @@ describe('a run with --fail-fast', () => {
   })
 })
 
-describe('a run with --fail-fast and several rules or tool errors', () => {
-  test('stops before judging the remaining rules', async () => {
+describe('a run with --fail-fast and a Rulebook file of several Rules or tool errors', () => {
+  test('stops before judging the remaining Rules', async () => {
     const { outcome, stdout, modelCalls } = await run(
-      [follows, breaks, alsoFollows, '--rule', rule, '--rule', otherRule, '--fail-fast', '--concurrency', '1'],
+      [follows, breaks, alsoFollows, '--rulebook', twoRules, '--fail-fast', '--concurrency', '1'],
       {
         [follows]: { [rule]: 0.9, [otherRule]: 0.9 },
         [breaks]: { [rule]: 0.9, [otherRule]: 0.12 },
@@ -53,7 +63,7 @@ describe('a run with --fail-fast and several rules or tool errors', () => {
     expect(outcome).toBe('broke the rule')
     expect(modelCalls).toBe(5)
     expect(stdout).toEqual([
-      otherRule,
+      otherRuleName,
       `  ${breaks}: fails (follows the rule: 0.12)`,
       '1 of 3 files break 1 of 2 rules.',
       formatNotJudged(1, 6),

@@ -192,12 +192,12 @@ describe('a run with a bad invocation', () => {
   })
 
   test('--rule is given twice, so Jev is never asked anything', async () => {
-    const { outcome, stdout, modelCalls } = await run([follows, '--rule', rule, '--rule', otherRule], {
+    const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--rule', otherRule], {
       [follows]: { [rule]: 0.9, [otherRule]: 0.9 },
     })
 
     expect(outcome).toBe('hit a tool error')
-    expect(stdout).not.toEqual(['1 files follow all 2 rules.'])
+    expect(stderr).toEqual(['\nERROR\n  Invalid value for flag --rule: "2 occurrences". Expected: at most 1 value'])
     expect(modelCalls).toBe(0)
   })
 

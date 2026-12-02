@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formatNotJudged } from '../src/report.ts'
+import { formatNoRuleApplies, formatNotJudged } from '../src/report.ts'
 import { alsoFollows, breaks, fixture, follows, otherRule, otherRuleName, rule, ruleName, run } from './support.ts'
 
 const rulebookFlags = (name: string) => ['--rulebook', fixture(name)]
@@ -10,6 +10,7 @@ const schemaProblems: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = 
   ['broken-files-not-a-list.yml', ['at ["rules"][0]["files"]: Expected array, got "*.ts"']],
   ['broken-files-empty.yml', ['at ["rules"][0]["files"]: Expected a value with a length of at least 1, got []']],
   ['broken-files-missing.yml', ['at ["rules"][0]["files"]: Missing key']],
+  ['broken-name-missing.yml', ['at ["rules"][0]["name"]: Missing key']],
   ['broken-pass-threshold-missing.yml', ['at ["rules"][0]["pass-threshold"]: Missing key']],
   [
     'broken-pass-threshold-out-of-range.yml',
@@ -67,6 +68,19 @@ describe('a run with a Rulebook file that cannot be read', () => {
     expect(stdout).toEqual([])
     expect(stderr).toHaveLength(1)
     expect(stderr[0]).toStartWith('rulebook: no/such/rulebook.yml: NotFound: ')
+    expect(modelCalls).toBe(0)
+  })
+})
+
+describe('a run with a --rulebook path that is a directory', () => {
+  test('it is a tool error naming the path as typed', async () => {
+    const directory = fixture('nested')
+    const { outcome, stdout, stderr, modelCalls } = await run([follows, '--rulebook', directory])
+
+    expect(outcome).toBe('hit a tool error')
+    expect(stdout).toEqual([])
+    expect(stderr).toHaveLength(1)
+    expect(stderr[0]).toStartWith(`rulebook: ${directory}: `)
     expect(modelCalls).toBe(0)
   })
 })
@@ -144,7 +158,7 @@ describe('a run where the Rulebook file selects files by glob', () => {
     const { outcome, stdout, stderr, modelCalls } = await run([follows, breaks, ...rulebookFlags('nobody.yml')])
 
     expect(outcome).toBe('succeeded')
-    expect(stdout).toEqual(['No rule applies to any of the 2 files.'])
+    expect(stdout).toEqual([formatNoRuleApplies(2)])
     expect(stderr).toEqual([])
     expect(modelCalls).toBe(0)
   })

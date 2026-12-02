@@ -1,9 +1,10 @@
 import { BunServices } from '@effect/platform-bun'
-import { Effect, Layer, Option, Record, Ref, Schema } from 'effect'
+import { Effect, Layer, Option, Record, Ref, Result, Schema } from 'effect'
 import { AiError, DecisionModel } from 'effect/ai'
 import { Command, TerminalCapabilities } from 'effect/cli'
 import { TestConsole } from 'effect/testing'
 import { rulebook } from '../src/cli.ts'
+import { DecisionModelAccess, MissingCredentials } from '../src/rulebook.ts'
 
 export const fixture = (name: string) => `${import.meta.dir}/fixtures/${name}`
 
@@ -23,8 +24,15 @@ const jevUnavailable = AiError.make({
   reason: new AiError.InternalProviderError({ description: 'Jev is down' }),
 })
 
+const jevRejectsTheKey = AiError.make({
+  module: 'DecisionModel',
+  method: 'decide',
+  reason: new AiError.AuthenticationError({ kind: 'InvalidKey' }),
+})
+
 export const JEV_UNAVAILABLE = 'jev-unavailable'
-type CannedAnswer = number | typeof JEV_UNAVAILABLE
+export const JEV_REJECTS_THE_KEY = 'jev-rejects-the-key'
+type CannedAnswer = number | typeof JEV_UNAVAILABLE | typeof JEV_REJECTS_THE_KEY
 type CannedAnswers = Readonly<Record<string, Readonly<Record<string, CannedAnswer>>>>
 
 const PathState = Schema.Struct({ path: Schema.String })
@@ -50,39 +58,60 @@ const makeCallsInFlight = Effect.gen(function* () {
   }
 })
 
+const answerFromCannedAnswers = (
+  cannedAnswers: CannedAnswers,
+  { state, decisions }: { readonly state: unknown; readonly decisions: unknown },
+) =>
+  Effect.gen(function* () {
+    const { path } = yield* Schema.decodeUnknownEffect(PathState)(state).pipe(Effect.orDie)
+    const { follows: followsDecision } = yield* Schema.decodeUnknownEffect(FollowsDecisions)(decisions).pipe(
+      Effect.orDie,
+    )
+    const maybeAnswer = Record.get(cannedAnswers, path).pipe(
+      Option.flatMap((answersByRule) => Record.get(answersByRule, followsDecision.instructions)),
+    )
+    if (Option.isNone(maybeAnswer)) {
+      return yield* Effect.die(`No canned answer for ${path} against ${followsDecision.instructions}`)
+    }
+    if (maybeAnswer.value === JEV_UNAVAILABLE) {
+      return yield* jevUnavailable
+    }
+    if (maybeAnswer.value === JEV_REJECTS_THE_KEY) {
+      return yield* jevRejectsTheKey
+    }
+    return {
+      answers: { follows: { _tag: 'Probability' as const, probability: maybeAnswer.value } },
+      usage: { inputTokens: undefined, outputTokens: undefined },
+    }
+  })
+
 export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}) =>
+  runCommand(args, cannedAnswers, [])
+
+export const runWithoutCredentials = (args: ReadonlyArray<string>, missingKeys: ReadonlyArray<string>) =>
+  runCommand(args, {}, missingKeys)
+
+const runCommand = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers, missingKeys: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const modelCalls = yield* Ref.make(0)
     const callsInFlight = yield* makeCallsInFlight
-    const fakeDecisionModel = Layer.effect(
-      DecisionModel.DecisionModel,
-      DecisionModel.make({
-        decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
-          Effect.gen(function* () {
-            yield* Ref.update(modelCalls, (count) => count + 1)
-            yield* callsInFlight.start
-            const { path } = yield* Schema.decodeUnknownEffect(PathState)(state).pipe(Effect.orDie)
-            const { follows: followsDecision } = yield* Schema.decodeUnknownEffect(FollowsDecisions)(decisions).pipe(
-              Effect.orDie,
-            )
-            const maybeAnswer = Record.get(cannedAnswers, path).pipe(
-              Option.flatMap((answersByRule) => Record.get(answersByRule, followsDecision.instructions)),
-            )
-            if (Option.isNone(maybeAnswer)) {
-              return yield* Effect.die(`No canned answer for ${path} against ${followsDecision.instructions}`)
-            }
-            if (maybeAnswer.value === JEV_UNAVAILABLE) {
-              return yield* jevUnavailable
-            }
-            return {
-              answers: { follows: { _tag: 'Probability' as const, probability: maybeAnswer.value } },
-              usage: { inputTokens: undefined, outputTokens: undefined },
-            }
-          }).pipe(Effect.ensuring(callsInFlight.finish)),
-      }),
+    const fakeDecisionModel = DecisionModel.make({
+      decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
+        Effect.gen(function* () {
+          yield* Ref.update(modelCalls, (count) => count + 1)
+          yield* callsInFlight.start
+          return yield* answerFromCannedAnswers(cannedAnswers, { state, decisions })
+        }).pipe(Effect.ensuring(callsInFlight.finish)),
+    })
+    const hasCredentials = missingKeys.length === 0
+    const fakeDecisionModelAccess = Layer.effect(
+      DecisionModelAccess,
+      hasCredentials
+        ? Effect.map(fakeDecisionModel, Result.succeed)
+        : Effect.succeed(Result.fail(new MissingCredentials({ keys: missingKeys }))),
     )
     const context = yield* Layer.build(
-      Layer.mergeAll(fakeDecisionModel, BunServices.layer, TestConsole.layer, plainTerminal),
+      Layer.mergeAll(fakeDecisionModelAccess, BunServices.layer, TestConsole.layer, plainTerminal),
     )
     const outcome = yield* Command.runWith(rulebook, { version: '0.0.0' })(args).pipe(
       Effect.provideContext(context),

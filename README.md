@@ -18,7 +18,7 @@ bun install
 cp .env.example .env
 ```
 
-Fill in `JEV_API_KEY` in `.env`. All three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL` are required. Bun loads `.env` from the directory you run it in. If you run Rulebook from another repo, set the three variables in your environment or in that repo's `.env`.
+Fill in `JEV_API_KEY` in `.env`. Rulebook needs all three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL`. If any is unset or blank, it warns on stderr which ones are missing, judges no files and exits `0`, so a missing `.env` doesn't block a commit or a CI run. Bun loads `.env` from the directory you run it in. If you run Rulebook from another repo, set the three variables in your environment or in that repo's `.env`.
 
 ## Usage
 
@@ -42,11 +42,11 @@ With no files, Rulebook checks the files the Rules select. It needs a Rulebook f
 
 ### Exit codes
 
-| Code | Meaning                                                                                                |
-| ---- | ------------------------------------------------------------------------------------------------------ |
-| `0`  | Every file passes every Rule that applies to it, or no Rule applies to any file.                       |
-| `1`  | At least one file breaks a Rule.                                                                       |
-| `2`  | Tool error: missing config, a broken Rulebook file, an unreadable file or a request Jev didn't answer. |
+| Code | Meaning                                                                                                           |
+| ---- | ----------------------------------------------------------------------------------------------------------------- |
+| `0`  | Every file passes every Rule that applies to it, no Rule applies to any file, or the Jev credentials are missing. |
+| `1`  | At least one file breaks a Rule.                                                                                  |
+| `2`  | Tool error: a broken Rulebook file, an unreadable file or a request Jev didn't answer.                            |
 
 ### Output
 

@@ -1,4 +1,4 @@
-import { Array, Effect, FileSystem, Option, Ref, Schema } from 'effect'
+import { Array, Context, Effect, FileSystem, Option, Ref, Result, Schema } from 'effect'
 import { Decision, DecisionModel } from 'effect/ai'
 
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
@@ -62,6 +62,16 @@ export class NoFilesGiven extends Schema.TaggedError<NoFilesGiven, { readonly br
   {},
 ) {}
 
+export class MissingCredentials extends Schema.TaggedError<MissingCredentials, { readonly brand: unique symbol }>()(
+  'MissingCredentials',
+  { keys: Schema.Array(Schema.String) },
+) {}
+
+export class DecisionModelAccess extends Context.Service<
+  DecisionModelAccess,
+  Result.Result<DecisionModel.DecisionModel, MissingCredentials>
+>()('DecisionModelAccess') {}
+
 export type ToolError =
   | UnreadableFile
   | BrokenRulebookFile
@@ -108,7 +118,11 @@ export const checkFiles = (
   Effect.gen(function* () {
     const pathsSomeRuleAppliesTo = Array.filter(paths, (path) => Array.some(rules, (rule) => rule.appliesTo(path)))
     const files = yield* readFiles(pathsSomeRuleAppliesTo)
-    return yield* judgeFiles(rules, files, concurrency, isFailFast)
+    if (Array.isReadonlyArrayEmpty(files)) {
+      return []
+    }
+    const decisionModel = yield* Effect.fromResult(yield* DecisionModelAccess)
+    return yield* judgeFiles(decisionModel, rules, files, concurrency, isFailFast)
   })
 
 const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
@@ -128,6 +142,7 @@ const readFile = (path: string) =>
   })
 
 const judgeFiles = (
+  decisionModel: DecisionModel.DecisionModel,
   rules: ReadonlyArray<RulebookRule>,
   files: ReadonlyArray<SourceFile>,
   concurrency: Concurrency,
@@ -140,7 +155,7 @@ const judgeFiles = (
       return Array.map(filesTheRuleAppliesTo, (file) => ({ rule, file }))
     })
     const judgments = Array.map(pairs, ({ rule, file }: Pair) =>
-      judgeFile(rule, file).pipe(
+      judgeFile(decisionModel, rule, file).pipe(
         Effect.tap((verdict) => Ref.update(completed, Array.append(verdict))),
         Effect.filterOrFail(
           (verdict) => {
@@ -169,13 +184,20 @@ const judgeFiles = (
     )
   })
 
-const judgeFile = ({ name, rule, passThreshold }: RulebookRule, file: SourceFile) =>
+const judgeFile = (
+  decisionModel: DecisionModel.DecisionModel,
+  { name, rule, passThreshold }: RulebookRule,
+  file: SourceFile,
+) =>
   Effect.gen(function* () {
-    const response = yield* DecisionModel.decide(followsTheRule(rule), { input: file }).pipe(
-      Effect.mapError(
-        ({ reason: { _tag, message } }) => new UnansweredFile({ path: file.path, reason: _tag, description: message }),
-      ),
-    )
+    const response = yield* decisionModel
+      .decide(followsTheRule(rule), { input: file })
+      .pipe(
+        Effect.mapError(
+          ({ reason: { _tag, message } }) =>
+            new UnansweredFile({ path: file.path, reason: _tag, description: message }),
+        ),
+      )
     const score = response.answers.follows.probability
     return new Verdict({
       path: file.path,

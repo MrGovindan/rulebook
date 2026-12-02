@@ -1,6 +1,6 @@
 import { Array, Match, Option } from 'effect'
 import { failingJudgment } from './rulebook.ts'
-import type { RuleName, ToolError, Verdict } from './rulebook.ts'
+import type { MissingCredentials, RuleName, ToolError, Verdict } from './rulebook.ts'
 
 interface FailingVerdict {
   readonly path: string
@@ -78,5 +78,5 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
 const formatFailingVerdict = ({ path, score }: FailingVerdict) =>
   `${path}: fails (follows the rule: ${score.toFixed(2)})`
 
-export const MISSING_CONFIG_LINE =
-  'rulebook: ConfigError: set JEV_API_URL, JEV_API_KEY and JEV_MODEL in .env (see .env.example)'
+export const formatMissingCredentials = ({ keys }: MissingCredentials) =>
+  `rulebook: warning: ${keys.join(', ')} not set, so no files were judged; set them in .env (see .env.example)`

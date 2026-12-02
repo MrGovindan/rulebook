@@ -28,6 +28,7 @@
               "RuleAndRulebookConflict",
               "NoFilesGiven",
               "UnansweredFile",
+              "MissingCredentials",
               "RuleBroken",
               "FailedFast",
               "Verdict"
@@ -42,6 +43,7 @@
               "Exit",
               "Brand",
               "Option",
+              "Redacted",
               "Path",
               "EncodingError",
               "SchemaError",

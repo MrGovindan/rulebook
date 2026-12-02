@@ -49,13 +49,14 @@ rules:
       DateTime.Utc values, never bare numbers of milliseconds or seconds and never JavaScript
       Date objects.
 
-  - name: Every Config key is required
+  - name: Config has no defaults
     pass-threshold: 0.3
     files: ['src/**/*.ts']
     rule: >-
-      Values read from the environment with Effect's Config module are all required: no
-      Config.withDefault, Config.option or fallback on a Config. Defaults on CLI flags are not
-      Config and are fine.
+      Values read from the environment with Effect's Config module have no defaults: no
+      Config.withDefault or fallback on a Config. Config.option is allowed only for the Jev
+      credentials (JEV_*), whose absence makes the run warn and judge nothing. Defaults on CLI
+      flags are not Config and are fine, and a file that never reads Config follows the rule.
 
   - name: Services are provided once at the root
     pass-threshold: 0.35
@@ -96,7 +97,7 @@ rules:
 
   - name: Tests run the Command
     pass-threshold: 0.4
-    files: ['test/**/*.test.ts']
+    files: ['test/**/*.test.ts', '!test/jev.test.ts']
     rule: >-
       Every test runs the whole command through the shared run helper with the arguments a user
       would type, and asserts on the outcome, stdout or stderr. No test calls an internal

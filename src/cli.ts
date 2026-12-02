@@ -1,10 +1,10 @@
 import { Array, Console, Effect, Option } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
-import { formatPassThresholdIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
+import { formatMissingCredentials, formatPassThresholdIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
 import { readRules } from './rulebook-file.ts'
 import type { RuleSource } from './rulebook-file.ts'
 import { checkFiles, Concurrency, DEFAULT_CONCURRENCY, isFailing, PassThreshold, Rule, RuleBroken } from './rulebook.ts'
-import type { ToolError, Verdict } from './rulebook.ts'
+import type { MissingCredentials, ToolError, Verdict } from './rulebook.ts'
 
 export const rulebook = Command.make(
   'rulebook',
@@ -18,11 +18,14 @@ export const rulebook = Command.make(
   },
   ({ files, concurrency, isFailFast, ...ruleSource }) =>
     Effect.gen(function* () {
-      const { verdicts, fileCount } = yield* readRulesAndCheckFiles(files, ruleSource, concurrency, isFailFast).pipe(
+      const maybeCheckedFiles = yield* readRulesAndCheckFiles(files, ruleSource, concurrency, isFailFast).pipe(
+        Effect.asSome,
+        Effect.catchTag('MissingCredentials', (missingCredentials) =>
+          warnMissingCredentials(missingCredentials).pipe(Effect.as(Option.none())),
+        ),
         Effect.tapError(reportToolError),
       )
-      yield* Effect.forEach(formatVerdicts(verdicts, fileCount), (line) => Console.log(line))
-      return yield* failIfRuleBroken(verdicts)
+      return yield* Option.match(maybeCheckedFiles, { onNone: () => Effect.void, onSome: reportVerdicts })
     }),
 )
 
@@ -50,6 +53,20 @@ const warnIfPassThresholdIgnored = (
       yield* Console.error(formatPassThresholdIgnored(maybeRulebookFilePath.value))
     }
   })
+
+interface CheckedFiles {
+  readonly verdicts: ReadonlyArray<Verdict>
+  readonly fileCount: number
+}
+
+const reportVerdicts = ({ verdicts, fileCount }: CheckedFiles) =>
+  Effect.gen(function* () {
+    yield* Effect.forEach(formatVerdicts(verdicts, fileCount), (line) => Console.log(line))
+    return yield* failIfRuleBroken(verdicts)
+  })
+
+const warnMissingCredentials = (missingCredentials: MissingCredentials) =>
+  Console.error(formatMissingCredentials(missingCredentials))
 
 const reportToolError = (error: ToolError) => Effect.forEach(formatToolErrorLines(error), (line) => Console.error(line))
 

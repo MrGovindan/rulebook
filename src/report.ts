@@ -8,18 +8,6 @@ interface FailingVerdict {
   readonly score: number
 }
 
-export const formatNotJudged = (notJudged: number, total: number) =>
-  `Stopped at the first failing file (--fail-fast): ${notJudged} of ${total} verdicts not judged.`
-
-const toFailingVerdict = (verdict: Verdict) =>
-  Option.map(failingJudgment(verdict), ({ score }): FailingVerdict => ({
-    path: verdict.path,
-    ruleName: verdict.ruleName,
-    score,
-  }))
-
-export const formatNoRuleApplies = (fileCount: number) => `No rule applies to any of the ${fileCount} files.`
-
 export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>, fileCount: number): ReadonlyArray<string> => {
   if (Array.isReadonlyArrayEmpty(verdicts)) {
     return [formatNoRuleApplies(fileCount)]
@@ -45,6 +33,18 @@ export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>, fileCount: numb
     ...notJudgedLines,
   ]
 }
+
+export const formatNoRuleApplies = (fileCount: number) => `No rule applies to any of the ${fileCount} files.`
+
+const toFailingVerdict = (verdict: Verdict) =>
+  Option.map(failingJudgment(verdict), ({ score }): FailingVerdict => ({
+    path: verdict.path,
+    ruleName: verdict.ruleName,
+    score,
+  }))
+
+export const formatNotJudged = (notJudged: number, total: number) =>
+  `Stopped at the first failing file (--fail-fast): ${notJudged} of ${total} verdicts not judged.`
 
 const formatBrokenRule = (ruleName: RuleName, failing: ReadonlyArray<FailingVerdict>) => {
   const failingForRule = Array.filter(failing, (verdict) => verdict.ruleName === ruleName)

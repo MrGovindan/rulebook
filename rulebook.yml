@@ -74,16 +74,18 @@ rules:
       Failures are returned as typed errors.
 
   - name: Code reads top-down
-    pass-threshold: 0.45
+    pass-threshold: 0.55
     files: ['src/**/*.ts']
     rule: >-
-      Code is ordered top-down so it reads like prose: a file's main export or high-level flow
-      comes first, and the helpers it calls are defined below it, in roughly the order they are
-      used. Each function either orchestrates named steps or does detail work, not both, and
-      reads top to bottom as plain steps without deep nesting. Imports, shared constants and
-      types may sit at the top. A value that is used while the module loads, outside any
-      function body, has to be defined before that use, so placing it above is fine. A file
-      with only one function follows this rule.
+      Helpers come after the code that uses them. Check each module-level function (a const
+      bound to an arrow function or Effect.gen, or a function declaration) that is defined in
+      this file and used elsewhere in it. Find its first use. If that first use is inside the
+      body of another function or callback, the helper must be defined below that use;
+      defining it above breaks this rule. If that first use is outside every function body, so
+      it runs while the module loads, the helper must be defined above that use, and that
+      placement follows this rule. Module-level values that are not functions, such as Layers,
+      schemas and constants, may be defined above their uses. A file with no helper used
+      inside another function follows this rule.
 
   - name: cli.ts exports only the Command
     pass-threshold: 0.5

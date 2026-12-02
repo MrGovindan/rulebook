@@ -12,6 +12,7 @@ A build-ready spec for the smallest provable rulebook POC: `bun src/cli.ts <file
 - Stack: Bun, Effect (consult the `effect` skill), Effect's decision-model AI module with Jev as the provider. Dev hygiene for this repo only: oxlint (strict), oxfmt, Effect language service.
 - Standing preference: KISS. Smallest POC first, extend later; consult `ponytail`. Don't overengineer.
 - Jev is reached through the user's OpenCode Go account; the key goes in `.env` as `OPENCODE_API_KEY`.
+- Reference source: Effect 4.2.0 is vendored as a squashed git subtree at `repos/effect` (tag `effect@4.2.0`). Read it for APIs and usage patterns (`packages/effect/src/ai/`, `packages/ai/typesafe/`). Never import from it, and exclude `repos/` from lint, format, type-check and tests.
 - Tracker: local markdown. Research findings live on local `research/<name>` branches (no remote).
 
 ## Decisions so far
@@ -20,6 +21,7 @@ A build-ready spec for the smallest provable rulebook POC: `bun src/cli.ts <file
 - [Jev: what is it and how does Effect talk to it?](issues/02-jev-provider.md): a text-free probability model via `@effect/ai-typesafe`; key in `TYPESAFE_API_KEY`; 64k tokens per request; no retries built in.
 - [Jev through OpenCode Go: which endpoint and provider?](issues/08-jev-via-opencode-go.md): same `@effect/ai-typesafe` client with Go's base URL, `OPENCODE_API_KEY`, model `jev-1.14`; the same key offers text models.
 - [Put the Jev API key in .env](issues/04-api-key-in-env.md): `OPENCODE_API_KEY` is set in a gitignored `.env`.
+- [Dev toolchain: oxlint strict, oxfmt and the Effect LSP on Bun](issues/03-dev-toolchain.md): `@effect/tsgo` (TypeScript 7), oxlint 1.96 + tsgolint, oxfmt beta, all chained behind `bun check`; `repos/` excluded.
 
 ## Not yet specified
 

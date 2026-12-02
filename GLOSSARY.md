@@ -29,7 +29,7 @@ How likely the decision model judges it that one file follows one **Rule**, from
 _Avoid_: Probability, confidence, mark
 
 **Pass threshold**:
-The **Score** at or above which a **Verdict** passes; one value applies to every **Rule** in a run.
+The **Score** at or above which a **Verdict** passes. Every **Rule** in the **Rulebook file** sets its own.
 _Avoid_: Cut-off, threshold (alone), confidence
 
 **Fail fast**:

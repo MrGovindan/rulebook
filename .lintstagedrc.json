@@ -1,0 +1,3 @@
+{
+  "*.ts": ["oxfmt", "oxlint --fix --deny-warnings --disable-nested-config"]
+}

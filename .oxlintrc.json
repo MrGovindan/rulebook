@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/strict.json"],
+  "plugins": ["effecttsgo", "eslint", "typescript", "unicorn", "oxc", "import", "promise", "node"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error"
+  },
+  "options": { "typeAware": true },
+  "rules": {
+    "eslint/max-classes-per-file": "off",
+    "eslint/no-redeclare": "off",
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "allow": [
+          { "from": "file", "name": ["EmptyRule", "UnreadableFile", "UnansweredFile", "RuleBroken"] },
+          { "from": "package", "package": "effect", "name": ["AiError", "PlatformError", "Exit"] }
+        ]
+      }
+    ],
+    "effecttsgo/unstable-api-usage": "off"
+  },
+  "env": { "builtin": true },
+  "ignorePatterns": ["node_modules/**", "repos/**"]
+}

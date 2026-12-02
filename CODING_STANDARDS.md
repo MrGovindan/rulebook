@@ -32,9 +32,9 @@ Readability is the primary standard. Every other section in this file serves it.
 
 ## Config
 
-- **Only secrets and per-machine values come from the environment.** Today that is `OPENCODE_API_KEY`, read with `Config.Redacted`. Fixed choices (the model id, the base URL, the cut-off, the concurrency) are named constants in code until a user needs to change them.
+- **Where Jev lives comes from the environment; how rulebook judges is code.** The endpoint, key and model (`JEV_API_URL`, `JEV_API_KEY` with `Config.Redacted`, `JEV_MODEL`) are per-user, so they are read from `.env`. The cut-off, the concurrency and the User-Agent are named constants until a user needs to change them.
 - **Every key is required.** Give no defaults in `Config.*`, so a missing binding fails at startup as a tool error.
-- **Group config by domain concept, not by consumer.** When a second key arrives, keep one `Config.all` object per concept (`JevConfig`), with the concept as the env-var prefix, and have each service destructure the fields it reads.
+- **Group config by domain concept, not by consumer.** When a second key arrives, keep one `Config.all` object per concept, with the concept as the env-var prefix (`JEV_*`), and have each service destructure the fields it reads.
 
 ## Errors
 

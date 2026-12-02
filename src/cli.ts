@@ -15,11 +15,11 @@ export const rulebook = Command.make(
   'rulebook',
   {
     files: Argument.String('files').pipe(Argument.variadic({ min: 1 })),
-    rule: Flag.String('rule'),
+    rules: Flag.String('rule').pipe(Flag.atLeast(1)),
   },
-  ({ files, rule }) =>
+  ({ files, rules }) =>
     Effect.gen(function* () {
-      const verdicts = yield* checkFiles(files, rule).pipe(Effect.tapError(reportToolError))
+      const verdicts = yield* checkFiles(files, rules).pipe(Effect.tapError(reportToolError))
       yield* Effect.forEach(formatVerdicts(verdicts), (line) => Console.log(line))
       return yield* failIfRuleBroken(verdicts)
     }),

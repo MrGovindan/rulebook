@@ -1,12 +1,25 @@
 import { Array, Match } from 'effect'
-import type { ToolError, Verdict } from './rulebook.ts'
+import type { Rule, ToolError, Verdict } from './rulebook.ts'
 
 export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<string> => {
+  const rules = Array.dedupe(Array.map(verdicts, (verdict) => verdict.rule))
+  const files = Array.dedupe(Array.map(verdicts, (verdict) => verdict.path))
   const failing = Array.filter(verdicts, (verdict) => !verdict.isPass)
   const hasFailingFile = Array.isReadonlyArrayNonEmpty(failing)
-  return hasFailingFile
-    ? [...Array.map(failing, formatFailingVerdict), `${failing.length} of ${verdicts.length} files fail the rule.`]
-    : [`${verdicts.length} files follow the rule.`]
+  if (!hasFailingFile) {
+    return [`${files.length} files follow all ${rules.length} rules.`]
+  }
+  const brokenRules = Array.filter(rules, (rule) => Array.some(failing, (verdict) => verdict.rule === rule))
+  const failingFiles = Array.dedupe(Array.map(failing, (verdict) => verdict.path))
+  return [
+    ...Array.flatMap(brokenRules, (rule) => formatBrokenRule(rule, failing)),
+    `${failingFiles.length} of ${files.length} files break ${brokenRules.length} of ${rules.length} rules.`,
+  ]
+}
+
+const formatBrokenRule = (rule: Rule, failing: ReadonlyArray<Verdict>) => {
+  const failingForRule = Array.filter(failing, (verdict) => verdict.rule === rule)
+  return [rule, ...Array.map(failingForRule, (verdict) => `  ${formatFailingVerdict(verdict)}`)]
 }
 
 export const formatToolError = (error: ToolError): string =>

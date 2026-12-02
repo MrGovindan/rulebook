@@ -14,6 +14,7 @@ const alsoFollows = fixture('also-follows.ts')
 const breaks = fixture('breaks.ts')
 const alsoBreaks = fixture('also-breaks.ts')
 const rule = 'Never use the any type.'
+const otherRule = 'Every function has a doc comment.'
 
 const jevUnavailable = AiError.make({
   module: 'DecisionModel',
@@ -22,9 +23,11 @@ const jevUnavailable = AiError.make({
 })
 
 const JEV_UNAVAILABLE = 'jev-unavailable'
-type CannedAnswers = Readonly<Record<string, number | typeof JEV_UNAVAILABLE>>
+type CannedAnswer = number | typeof JEV_UNAVAILABLE
+type CannedAnswers = Readonly<Record<string, Readonly<Record<string, CannedAnswer>>>>
 
 const PathState = Schema.Struct({ path: Schema.String })
+const FollowsDecisions = Schema.Struct({ follows: Schema.Struct({ instructions: Schema.String }) })
 
 const plainTerminal = Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
   canColor: false,
@@ -38,13 +41,18 @@ const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}) =>
     const fakeDecisionModel = Layer.effect(
       DecisionModel.DecisionModel,
       DecisionModel.make({
-        decide: ({ state }: { readonly state: unknown }) =>
+        decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
           Effect.gen(function* () {
             yield* Ref.update(modelCalls, (count) => count + 1)
             const { path } = yield* Schema.decodeUnknownEffect(PathState)(state).pipe(Effect.orDie)
-            const maybeAnswer = Record.get(cannedAnswers, path)
+            const { follows: followsDecision } = yield* Schema.decodeUnknownEffect(FollowsDecisions)(decisions).pipe(
+              Effect.orDie,
+            )
+            const maybeAnswer = Record.get(cannedAnswers, path).pipe(
+              Option.flatMap((answersByRule) => Record.get(answersByRule, followsDecision.instructions)),
+            )
             if (Option.isNone(maybeAnswer)) {
-              return yield* Effect.die(`No canned answer for ${path}`)
+              return yield* Effect.die(`No canned answer for ${path} against ${followsDecision.instructions}`)
             }
             if (maybeAnswer.value === JEV_UNAVAILABLE) {
               return yield* jevUnavailable
@@ -73,58 +81,130 @@ const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}) =>
     }
   }).pipe(Effect.scoped, Effect.runPromise)
 
-describe('a run where the files are judged', () => {
+describe('a run with one rule', () => {
   test('every file follows the rule, so the run succeeds and prints only the summary', async () => {
     const { outcome, stdout, stderr } = await run([follows, alsoFollows, '--rule', rule], {
-      [follows]: 0.9,
-      [alsoFollows]: 0.8,
+      [follows]: { [rule]: 0.9 },
+      [alsoFollows]: { [rule]: 0.8 },
     })
 
     expect(outcome).toBe('succeeded')
-    expect(stdout).toEqual(['2 files follow the rule.'])
+    expect(stdout).toEqual(['2 files follow all 1 rules.'])
     expect(stderr).toEqual([])
   })
 
   test('some files fail the rule, so the run breaks it and lists the failing files in input order', async () => {
     const { outcome, stdout, stderr } = await run([alsoBreaks, follows, breaks, '--rule', rule], {
-      [alsoBreaks]: 0.05,
-      [follows]: 0.95,
-      [breaks]: 0.12,
+      [alsoBreaks]: { [rule]: 0.05 },
+      [follows]: { [rule]: 0.95 },
+      [breaks]: { [rule]: 0.12 },
     })
 
     expect(outcome).toBe('broke the rule')
     expect(stdout).toEqual([
-      `${alsoBreaks}: fails (follows the rule: 0.05)`,
-      `${breaks}: fails (follows the rule: 0.12)`,
-      '2 of 3 files fail the rule.',
+      rule,
+      `  ${alsoBreaks}: fails (follows the rule: 0.05)`,
+      `  ${breaks}: fails (follows the rule: 0.12)`,
+      '2 of 3 files break 1 of 1 rules.',
     ])
     expect(stderr).toEqual([])
   })
 
   test('a file at exactly the cut-off passes', async () => {
-    const { outcome, stdout } = await run([follows, '--rule', rule], { [follows]: FOLLOWS_THE_RULE_CUT_OFF })
+    const { outcome, stdout } = await run([follows, '--rule', rule], {
+      [follows]: { [rule]: FOLLOWS_THE_RULE_CUT_OFF },
+    })
 
     expect(outcome).toBe('succeeded')
-    expect(stdout).toEqual(['1 files follow the rule.'])
+    expect(stdout).toEqual(['1 files follow all 1 rules.'])
   })
 
   test('a path given twice is judged once and reported once', async () => {
     const { outcome, stdout, modelCalls } = await run([breaks, follows, breaks, '--rule', rule], {
-      [breaks]: 0.1,
-      [follows]: 0.9,
+      [breaks]: { [rule]: 0.1 },
+      [follows]: { [rule]: 0.9 },
     })
 
     expect(outcome).toBe('broke the rule')
     expect(modelCalls).toBe(2)
-    expect(stdout).toEqual([`${breaks}: fails (follows the rule: 0.10)`, '1 of 2 files fail the rule.'])
+    expect(stdout).toEqual([rule, `  ${breaks}: fails (follows the rule: 0.10)`, '1 of 2 files break 1 of 1 rules.'])
+  })
+})
+
+describe('a run with several rules', () => {
+  test('two rules are given and every file follows both, so the run succeeds and prints only the summary', async () => {
+    const { outcome, stdout, stderr } = await run([follows, alsoFollows, '--rule', rule, '--rule', otherRule], {
+      [follows]: { [rule]: 0.9, [otherRule]: 0.8 },
+      [alsoFollows]: { [rule]: 0.7, [otherRule]: 0.6 },
+    })
+
+    expect(outcome).toBe('succeeded')
+    expect(stdout).toEqual(['2 files follow all 2 rules.'])
+    expect(stderr).toEqual([])
+  })
+
+  test('one rule fails for one file and the other passes everywhere, so only that rule is listed', async () => {
+    const { outcome, stdout } = await run([follows, breaks, '--rule', rule, '--rule', otherRule], {
+      [follows]: { [rule]: 0.9, [otherRule]: 0.8 },
+      [breaks]: { [rule]: 0.2, [otherRule]: 0.9 },
+    })
+
+    expect(outcome).toBe('broke the rule')
+    expect(stdout).toEqual([rule, `  ${breaks}: fails (follows the rule: 0.20)`, '1 of 2 files break 1 of 2 rules.'])
+  })
+
+  test('both rules fail for different files, so two groups are listed in the order the rules were given', async () => {
+    const { outcome, stdout } = await run([follows, breaks, alsoBreaks, '--rule', otherRule, '--rule', rule], {
+      [follows]: { [rule]: 0.9, [otherRule]: 0.8 },
+      [breaks]: { [rule]: 0.1, [otherRule]: 0.9 },
+      [alsoBreaks]: { [rule]: 0.9, [otherRule]: 0.3 },
+    })
+
+    expect(outcome).toBe('broke the rule')
+    expect(stdout).toEqual([
+      otherRule,
+      `  ${alsoBreaks}: fails (follows the rule: 0.30)`,
+      rule,
+      `  ${breaks}: fails (follows the rule: 0.10)`,
+      '2 of 3 files break 2 of 2 rules.',
+    ])
+  })
+})
+
+describe('a run where rules overlap', () => {
+  test('a file that fails both rules is listed under each and counted once', async () => {
+    const { outcome, stdout } = await run([breaks, follows, '--rule', rule, '--rule', otherRule], {
+      [breaks]: { [rule]: 0.1, [otherRule]: 0.2 },
+      [follows]: { [rule]: 0.9, [otherRule]: 0.8 },
+    })
+
+    expect(outcome).toBe('broke the rule')
+    expect(stdout).toEqual([
+      rule,
+      `  ${breaks}: fails (follows the rule: 0.10)`,
+      otherRule,
+      `  ${breaks}: fails (follows the rule: 0.20)`,
+      '1 of 2 files break 2 of 2 rules.',
+    ])
+  })
+
+  test('the same rule given twice is judged once per file', async () => {
+    const { outcome, stdout, modelCalls } = await run([follows, breaks, '--rule', rule, '--rule', rule], {
+      [follows]: { [rule]: 0.9 },
+      [breaks]: { [rule]: 0.1 },
+    })
+
+    expect(outcome).toBe('broke the rule')
+    expect(modelCalls).toBe(2)
+    expect(stdout).toEqual([rule, `  ${breaks}: fails (follows the rule: 0.10)`, '1 of 2 files break 1 of 1 rules.'])
   })
 })
 
 describe('a run that hits a tool error while checking', () => {
   test('Jev cannot answer, so there is one stderr line and no verdicts or summary', async () => {
     const { outcome, stdout, stderr } = await run([follows, breaks, '--rule', rule], {
-      [follows]: 0.9,
-      [breaks]: JEV_UNAVAILABLE,
+      [follows]: { [rule]: 0.9 },
+      [breaks]: { [rule]: JEV_UNAVAILABLE },
     })
 
     expect(outcome).toBe('hit a tool error')
@@ -134,7 +214,9 @@ describe('a run that hits a tool error while checking', () => {
 
   test('a file is missing, so Jev is never asked anything', async () => {
     const missing = fixture('missing.ts')
-    const { outcome, stdout, stderr, modelCalls } = await run([follows, missing, '--rule', rule], { [follows]: 0.9 })
+    const { outcome, stdout, stderr, modelCalls } = await run([follows, missing, '--rule', rule], {
+      [follows]: { [rule]: 0.9 },
+    })
 
     expect(outcome).toBe('hit a tool error')
     expect(stdout).toEqual([])
@@ -156,7 +238,7 @@ describe('a run with a bad invocation', () => {
   })
 
   test('no --rule is given', async () => {
-    const { outcome, stdout, stderr, modelCalls } = await run([follows], { [follows]: 0.9 })
+    const { outcome, stdout, stderr, modelCalls } = await run([follows], { [follows]: { [rule]: 0.9 } })
 
     expect(outcome).toBe('hit a tool error')
     expect(stderr).toEqual(['\nERROR\n  Missing required flag: --rule'])
@@ -165,8 +247,24 @@ describe('a run with a bad invocation', () => {
     expect(modelCalls).toBe(0)
   })
 
+  test('one rule among several is empty, so Jev is never asked anything', async () => {
+    const { outcome, stdout, stderr, modelCalls } = await run(
+      [follows, '--rule', rule, '--rule', '  ', '--rule', otherRule],
+      {
+        [follows]: { [rule]: 0.9, [otherRule]: 0.9 },
+      },
+    )
+
+    expect(outcome).toBe('hit a tool error')
+    expect(stdout).toEqual([])
+    expect(stderr).toEqual(['rulebook: --rule must not be empty'])
+    expect(modelCalls).toBe(0)
+  })
+
   test.each(['', '   '])('the rule is empty or whitespace-only (%j)', async (emptyRule) => {
-    const { outcome, stdout, stderr, modelCalls } = await run([follows, '--rule', emptyRule], { [follows]: 0.9 })
+    const { outcome, stdout, stderr, modelCalls } = await run([follows, '--rule', emptyRule], {
+      [follows]: { [rule]: 0.9 },
+    })
 
     expect(outcome).toBe('hit a tool error')
     expect(stdout).toEqual([])

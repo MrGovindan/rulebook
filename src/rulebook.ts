@@ -33,6 +33,7 @@ export type ToolError = EmptyRule | UnreadableFile | UnansweredFile
 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
+  rule: Rule,
   probability: Schema.Finite,
 }) {
   get isPass(): boolean {
@@ -45,12 +46,15 @@ interface SourceFile {
   readonly content: string
 }
 
-export const checkFiles = (paths: ReadonlyArray<string>, ruleText: string) =>
+export const checkFiles = (paths: ReadonlyArray<string>, ruleTexts: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const rule = yield* decodeRule(ruleText)
+    const rules = yield* decodeRules(ruleTexts)
     const files = yield* readFiles(Array.dedupe(paths))
-    return yield* judgeFiles(rule, files)
+    return yield* judgeFiles(rules, files)
   })
+
+const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
+  Effect.forEach(ruleTexts, decodeRule).pipe(Effect.map(Array.dedupe))
 
 const decodeRule = (ruleText: string) =>
   Schema.decodeEffect(Rule)(ruleText).pipe(Effect.mapError(() => new EmptyRule()))
@@ -71,17 +75,19 @@ const readFile = (path: string) =>
     return { path, content }
   })
 
-const judgeFiles = (rule: Rule, files: ReadonlyArray<SourceFile>) =>
-  Effect.forEach(files, judgeFile(rule), { concurrency: JUDGING_CONCURRENCY })
+const judgeFiles = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<SourceFile>) => {
+  const judgments = Array.flatMap(rules, (rule) => Array.map(files, (file) => judgeFile(rule, file)))
+  return Effect.all(judgments, { concurrency: JUDGING_CONCURRENCY })
+}
 
-const judgeFile = (rule: Rule) => (file: SourceFile) =>
+const judgeFile = (rule: Rule, file: SourceFile) =>
   Effect.gen(function* () {
     const response = yield* DecisionModel.decide(followsTheRule(rule), { input: file }).pipe(
       Effect.mapError(
         ({ reason: { _tag, message } }) => new UnansweredFile({ path: file.path, reason: _tag, description: message }),
       ),
     )
-    return new Verdict({ path: file.path, probability: response.answers.follows.probability })
+    return new Verdict({ path: file.path, rule, probability: response.answers.follows.probability })
   })
 
 const followsTheRule = (rule: Rule) =>

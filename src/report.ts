@@ -22,9 +22,12 @@ const formatBrokenRule = (rule: Rule, failing: ReadonlyArray<Verdict>) => {
   return [rule, ...Array.map(failingForRule, (verdict) => `  ${formatFailingVerdict(verdict)}`)]
 }
 
+export const INVALID_PASS_THRESHOLD_LINE = 'rulebook: --pass-threshold must be greater than 0 and less than 1'
+
 export const formatToolError = (error: ToolError): string =>
   Match.value(error).pipe(
     Match.tag('EmptyRule', () => 'rulebook: --rule must not be empty'),
+    Match.tag('InvalidPassThreshold', () => INVALID_PASS_THRESHOLD_LINE),
     Match.tag(
       'UnreadableFile',
       'UnansweredFile',

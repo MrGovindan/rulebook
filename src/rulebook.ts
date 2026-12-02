@@ -1,13 +1,24 @@
 import { Array, Effect, FileSystem, Schema } from 'effect'
 import { Decision, DecisionModel } from 'effect/ai'
 
-export const FOLLOWS_THE_RULE_CUT_OFF = 0.5
 export const JUDGING_CONCURRENCY = 8
 
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
 export type Rule = typeof Rule.Type
 
+export const PassThreshold = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 1, exclusiveMinimum: true, exclusiveMaximum: true }),
+).pipe(Schema.brand('PassThreshold'))
+export type PassThreshold = typeof PassThreshold.Type
+
+export const DEFAULT_PASS_THRESHOLD = PassThreshold.make(0.5)
+
 export class EmptyRule extends Schema.TaggedError<EmptyRule, { readonly brand: unique symbol }>()('EmptyRule', {}) {}
+
+export class InvalidPassThreshold extends Schema.TaggedError<InvalidPassThreshold, { readonly brand: unique symbol }>()(
+  'InvalidPassThreshold',
+  {},
+) {}
 
 export class UnreadableFile extends Schema.TaggedError<UnreadableFile, { readonly brand: unique symbol }>()(
   'UnreadableFile',
@@ -29,28 +40,30 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 
-export type ToolError = EmptyRule | UnreadableFile | UnansweredFile
+export type ToolError = EmptyRule | InvalidPassThreshold | UnreadableFile | UnansweredFile
 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
   rule: Rule,
   probability: Schema.Finite,
-}) {
-  get isPass(): boolean {
-    return this.probability >= FOLLOWS_THE_RULE_CUT_OFF
-  }
-}
+  isPass: Schema.Boolean,
+}) {}
 
 interface SourceFile {
   readonly path: string
   readonly content: string
 }
 
-export const checkFiles = (paths: ReadonlyArray<string>, ruleTexts: ReadonlyArray<string>) =>
+export const checkFiles = (
+  paths: ReadonlyArray<string>,
+  ruleTexts: ReadonlyArray<string>,
+  passThresholdNumber: number,
+) =>
   Effect.gen(function* () {
     const rules = yield* decodeRules(ruleTexts)
+    const passThreshold = yield* decodePassThreshold(passThresholdNumber)
     const files = yield* readFiles(Array.dedupe(paths))
-    return yield* judgeFiles(rules, files)
+    return yield* judgeFiles(rules, files, passThreshold)
   })
 
 const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
@@ -58,6 +71,9 @@ const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
 
 const decodeRule = (ruleText: string) =>
   Schema.decodeEffect(Rule)(ruleText).pipe(Effect.mapError(() => new EmptyRule()))
+
+const decodePassThreshold = (passThresholdNumber: number) =>
+  Schema.decodeEffect(PassThreshold)(passThresholdNumber).pipe(Effect.mapError(() => new InvalidPassThreshold()))
 
 const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
 
@@ -75,19 +91,20 @@ const readFile = (path: string) =>
     return { path, content }
   })
 
-const judgeFiles = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<SourceFile>) => {
-  const judgments = Array.flatMap(rules, (rule) => Array.map(files, (file) => judgeFile(rule, file)))
+const judgeFiles = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<SourceFile>, passThreshold: PassThreshold) => {
+  const judgments = Array.flatMap(rules, (rule) => Array.map(files, (file) => judgeFile(rule, file, passThreshold)))
   return Effect.all(judgments, { concurrency: JUDGING_CONCURRENCY })
 }
 
-const judgeFile = (rule: Rule, file: SourceFile) =>
+const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =>
   Effect.gen(function* () {
     const response = yield* DecisionModel.decide(followsTheRule(rule), { input: file }).pipe(
       Effect.mapError(
         ({ reason: { _tag, message } }) => new UnansweredFile({ path: file.path, reason: _tag, description: message }),
       ),
     )
-    return new Verdict({ path: file.path, rule, probability: response.answers.follows.probability })
+    const probability = response.answers.follows.probability
+    return new Verdict({ path: file.path, rule, probability, isPass: probability >= passThreshold })
   })
 
 const followsTheRule = (rule: Rule) =>

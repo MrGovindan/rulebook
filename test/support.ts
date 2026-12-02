@@ -1,0 +1,80 @@
+import { BunServices } from '@effect/platform-bun'
+import { Effect, Layer, Option, Record, Ref, Schema } from 'effect'
+import { AiError, DecisionModel } from 'effect/ai'
+import { Command, TerminalCapabilities } from 'effect/cli'
+import { TestConsole } from 'effect/testing'
+import { rulebook } from '../src/cli.ts'
+
+export const fixture = (name: string) => `${import.meta.dir}/fixtures/${name}`
+
+export const follows = fixture('follows.ts')
+export const alsoFollows = fixture('also-follows.ts')
+export const breaks = fixture('breaks.ts')
+export const alsoBreaks = fixture('also-breaks.ts')
+export const rule = 'Never use the any type.'
+export const otherRule = 'Every function has a doc comment.'
+
+const jevUnavailable = AiError.make({
+  module: 'DecisionModel',
+  method: 'decide',
+  reason: new AiError.InternalProviderError({ description: 'Jev is down' }),
+})
+
+export const JEV_UNAVAILABLE = 'jev-unavailable'
+type CannedAnswer = number | typeof JEV_UNAVAILABLE
+type CannedAnswers = Readonly<Record<string, Readonly<Record<string, CannedAnswer>>>>
+
+const PathState = Schema.Struct({ path: Schema.String })
+const FollowsDecisions = Schema.Struct({ follows: Schema.Struct({ instructions: Schema.String }) })
+
+const plainTerminal = Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
+  canColor: false,
+  canAnimate: false,
+  canPrompt: false,
+})
+
+export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}) =>
+  Effect.gen(function* () {
+    const modelCalls = yield* Ref.make(0)
+    const fakeDecisionModel = Layer.effect(
+      DecisionModel.DecisionModel,
+      DecisionModel.make({
+        decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
+          Effect.gen(function* () {
+            yield* Ref.update(modelCalls, (count) => count + 1)
+            const { path } = yield* Schema.decodeUnknownEffect(PathState)(state).pipe(Effect.orDie)
+            const { follows: followsDecision } = yield* Schema.decodeUnknownEffect(FollowsDecisions)(decisions).pipe(
+              Effect.orDie,
+            )
+            const maybeAnswer = Record.get(cannedAnswers, path).pipe(
+              Option.flatMap((answersByRule) => Record.get(answersByRule, followsDecision.instructions)),
+            )
+            if (Option.isNone(maybeAnswer)) {
+              return yield* Effect.die(`No canned answer for ${path} against ${followsDecision.instructions}`)
+            }
+            if (maybeAnswer.value === JEV_UNAVAILABLE) {
+              return yield* jevUnavailable
+            }
+            return {
+              answers: { follows: { _tag: 'Probability' as const, probability: maybeAnswer.value } },
+              usage: { inputTokens: undefined, outputTokens: undefined },
+            }
+          }),
+      }),
+    )
+    const context = yield* Layer.build(
+      Layer.mergeAll(fakeDecisionModel, BunServices.layer, TestConsole.layer, plainTerminal),
+    )
+    const outcome = yield* Command.runWith(rulebook, { version: '0.0.0' })(args).pipe(
+      Effect.provideContext(context),
+      Effect.as('succeeded'),
+      Effect.catchTag('RuleBroken', () => Effect.succeed('broke the rule')),
+      Effect.orElseSucceed(() => 'hit a tool error'),
+    )
+    return {
+      outcome,
+      stdout: yield* TestConsole.logLines.pipe(Effect.provideContext(context)),
+      stderr: yield* TestConsole.errorLines.pipe(Effect.provideContext(context)),
+      modelCalls: yield* Ref.get(modelCalls),
+    }
+  }).pipe(Effect.scoped, Effect.runPromise)

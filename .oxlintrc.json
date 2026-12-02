@@ -16,7 +16,10 @@
       "error",
       {
         "allow": [
-          { "from": "file", "name": ["EmptyRule", "UnreadableFile", "UnansweredFile", "RuleBroken"] },
+          {
+            "from": "file",
+            "name": ["EmptyRule", "InvalidPassThreshold", "UnreadableFile", "UnansweredFile", "RuleBroken"]
+          },
           { "from": "package", "package": "effect", "name": ["AiError", "PlatformError", "Exit", "Brand"] }
         ]
       }

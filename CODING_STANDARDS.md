@@ -32,7 +32,8 @@ Readability is the primary standard. Every other section in this file serves it.
 
 ## Config
 
-- **Where Jev lives comes from the environment; how rulebook judges is code.** The endpoint, key and model (`JEV_API_URL`, `JEV_API_KEY` with `Config.Redacted`, `JEV_MODEL`) are per-user, so they are read from `.env`. The cut-off, the concurrency and the User-Agent are named constants until a user needs to change them.
+- **Where Jev lives comes from the environment; how rulebook judges is code.** The endpoint, key and model (`JEV_API_URL`, `JEV_API_KEY` with `Config.Redacted`, `JEV_MODEL`) are per-user, so they are read from `.env`. The concurrency and the User-Agent are named constants until a user needs to change them.
+- **Settings for one run are CLI flags, not config.** A value a user tunes per run, such as the pass threshold, is a flag with a default, decoded into its branded type like a **Rule**.
 - **Every key is required.** Give no defaults in `Config.*`, so a missing binding fails at startup as a tool error.
 - **Group config by domain concept, not by consumer.** When a second key arrives, keep one `Config.all` object per concept, with the concept as the env-var prefix (`JEV_*`), and have each service destructure the fields it reads.
 
@@ -68,14 +69,14 @@ Readability is the primary standard. Every other section in this file serves it.
 
 ## Single source of truth
 
-- **Define a shared value once and derive the rest.** A schema, constant or message used by more than one module (or by the code and its tests) is exported from the module that owns it, and the others import it. A test asserts against the exported cut-off or the `report.ts` formatter, not a retyped literal. A second copy is a defect even when the values match today.
+- **Define a shared value once and derive the rest.** A schema, constant or message used by more than one module (or by the code and its tests) is exported from the module that owns it, and the others import it. A test asserts against the exported default pass threshold or the `report.ts` formatter, not a retyped literal. A second copy is a defect even when the values match today.
 
 ## Testing
 
-- **Integration tests first.** Test behaviour through the Command: `test/cli.test.ts` runs it with `Command.runWith`, real files from `test/fixtures/` and a fake `DecisionModel` layer, then asserts on the exit outcome and the printed lines. A unit test needs a stated reason: the code is hard to reach through the Command, or covering it there would multiply the cases. Code shaped only so a unit test can call it is a defect.
+- **Integration tests first.** Test behaviour through the Command: the tests in `test/` run it with `Command.runWith` (the shared `run` helper in `test/support.ts`), real files from `test/fixtures/` and a fake `DecisionModel` layer, then asserts on the exit outcome and the printed lines. A unit test needs a stated reason: the code is hard to reach through the Command, or covering it there would multiply the cases. Code shaped only so a unit test can call it is a defect.
 - **The decision model is the only fake.** It returns a canned probability per path, or an `AiError`. Everything else (file reading, parsing, reporting) runs for real.
 - **Tests never call Jev.** The network belongs to the manual live run in the definition of done.
-- **A test reads as a user's run.** Name it for the situation (`a file at exactly the cut-off passes`), give the arguments a user would type, and assert on what they would see: the exit code, stdout and stderr.
+- **A test reads as a user's run.** Name it for the situation (`a file at exactly the pass threshold passes`), give the arguments a user would type, and assert on what they would see: the exit code, stdout and stderr.
 
 ## Naming
 

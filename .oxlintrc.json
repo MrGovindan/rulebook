@@ -26,6 +26,7 @@
               "BrokenRulebookFile",
               "NoRulebookFile",
               "RuleAndRulebookConflict",
+              "NoFilesGiven",
               "UnansweredFile",
               "RuleBroken",
               "FailedFast",

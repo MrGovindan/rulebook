@@ -57,7 +57,18 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 
-export type ToolError = UnreadableFile | BrokenRulebookFile | NoRulebookFile | RuleAndRulebookConflict | UnansweredFile
+export class NoFilesGiven extends Schema.TaggedError<NoFilesGiven, { readonly brand: unique symbol }>()(
+  'NoFilesGiven',
+  {},
+) {}
+
+export type ToolError =
+  | UnreadableFile
+  | BrokenRulebookFile
+  | NoRulebookFile
+  | RuleAndRulebookConflict
+  | UnansweredFile
+  | NoFilesGiven
 
 export interface RulebookRule {
   readonly name: RuleName

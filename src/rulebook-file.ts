@@ -1,8 +1,10 @@
-import { Array, Effect, FileSystem, Option, Path, PathFilter, Schema, SchemaIssue } from 'effect'
+import { Array, Effect, FileSystem, IgnoreFile, Option, Order, Path, PathFilter, Schema, SchemaIssue } from 'effect'
+import type { PlatformError } from 'effect'
 import { Yaml } from 'effect/encoding'
 import {
   BrokenRulebookFile,
   DEFAULT_PASS_THRESHOLD,
+  NoFilesGiven,
   NoRulebookFile,
   PassThreshold,
   Rule,
@@ -43,6 +45,11 @@ export interface RuleSource {
 export interface RulesRead {
   readonly rules: ReadonlyArray<RulebookRule>
   readonly maybeRulebookFilePath: Option.Option<string>
+  readonly listFilesTheRulesSelect: Effect.Effect<
+    ReadonlyArray<string>,
+    NoFilesGiven | UnreadableFile,
+    FileSystem.FileSystem | Path.Path
+  >
 }
 
 export const RULEBOOK_FILE_NAME = 'rulebook.yml'
@@ -60,14 +67,14 @@ export const readRules = ({
     if (Option.isSome(maybeRule)) {
       const passThreshold = Option.getOrElse(maybePassThreshold, () => DEFAULT_PASS_THRESHOLD)
       const rules = [makeRuleFromFlags(maybeRule.value, passThreshold)]
-      return { rules, maybeRulebookFilePath: Option.none() }
+      return { rules, maybeRulebookFilePath: Option.none(), listFilesTheRulesSelect: Effect.fail(new NoFilesGiven()) }
     }
     const rulebookFilePath = yield* Option.match(maybeGivenRulebookFilePath, {
       onNone: () => findRulebookFile,
       onSome: Effect.succeed,
     })
-    const rules = yield* readRulebookFile(rulebookFilePath)
-    return { rules, maybeRulebookFilePath: Option.some(rulebookFilePath) }
+    const { rules, listFilesTheRulesSelect } = yield* readRulebookFile(rulebookFilePath)
+    return { rules, maybeRulebookFilePath: Option.some(rulebookFilePath), listFilesTheRulesSelect }
   })
 
 const findRulebookFile = Effect.gen(function* () {
@@ -108,22 +115,55 @@ const readRulebookFile = (rulebookFilePath: string) =>
     const parsed = yield* parseYaml(text, rulebookFilePath)
     const rulebookFile = yield* decodeRulebookFile(parsed, rulebookFilePath)
     const directory = path.dirname(path.resolve(rulebookFilePath))
-    return Array.map(rulebookFile.rules, (entry) => toRulebookRule(entry, directory, path))
+    const rules = Array.map(rulebookFile.rules, (entry) => toRulebookRule(entry, directory, path))
+    const listFilesTheRulesSelect = listFilesSelectedBy(rulebookFile.rules, directory)
+    return { rules, listFilesTheRulesSelect }
+  })
+
+const toUnreadableFile =
+  (path: string) =>
+  ({ reason: { _tag, description } }: PlatformError.PlatformError) =>
+    new UnreadableFile({ path, reason: _tag, description: description ?? 'could not read the file' })
+
+const listFilesSelectedBy = (entries: ReadonlyArray<typeof RulebookFileRule.Type>, directory: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const ignored = yield* readGitignore(directory)
+    const pathsByRule = yield* Effect.forEach(entries, ({ files }) =>
+      fileSystem
+        .glob(PathFilter.restrict(PathFilter.select(files), ignored), {
+          root: directory,
+        })
+        .pipe(Effect.mapError(toUnreadableFile(directory))),
+    )
+    const currentDirectory = process.cwd()
+    const pathsFromCurrentDirectory = Array.map(Array.flatten(pathsByRule), (selected) =>
+      path.relative(currentDirectory, path.join(directory, selected)),
+    )
+    return Array.sort(Array.dedupe(pathsFromCurrentDirectory), Order.String)
+  })
+
+const readGitignore = (directory: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const gitignorePath = path.join(directory, '.gitignore')
+    const text = yield* fileSystem.readFileString(gitignorePath).pipe(
+      Effect.catchIf(
+        ({ reason: { _tag } }) => _tag === 'NotFound',
+        () => Effect.succeed(''),
+      ),
+      Effect.mapError(toUnreadableFile(gitignorePath)),
+    )
+    // oxlint-disable-next-line effecttsgo/experimental-api-usage -- IgnoreFile is the only gitignore parser Effect ships
+    return IgnoreFile.gitignore(text)
   })
 
 const readRulebookFileText = (rulebookFilePath: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
-    return yield* fileSystem.readFileString(rulebookFilePath).pipe(
-      Effect.mapError(
-        ({ reason: { _tag, description } }) =>
-          new UnreadableFile({
-            path: rulebookFilePath,
-            reason: _tag,
-            description: description ?? 'could not read the file',
-          }),
-      ),
-    )
+    return yield* fileSystem.readFileString(rulebookFilePath).pipe(Effect.mapError(toUnreadableFile(rulebookFilePath)))
   })
 
 const parseYaml = (text: string, rulebookFilePath: string) =>

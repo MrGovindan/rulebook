@@ -23,7 +23,7 @@ Fill in `JEV_API_KEY` in `.env`. All three of `JEV_API_URL`, `JEV_API_KEY` and `
 ## Usage
 
 ```sh
-bun src/main.ts <files...> [--rule "<rule>" | --rulebook <path>] [options]
+bun src/main.ts [files...] [--rule "<rule>" | --rulebook <path>] [options]
 ```
 
 Rules come from one of three places:
@@ -31,6 +31,8 @@ Rules come from one of three places:
 - `--rule "<rule>"` checks every file against this one Rule. It can't be combined with `--rulebook`.
 - `--rulebook <path>` reads the Rules from that Rulebook file.
 - With neither flag, Rulebook uses the nearest `rulebook.yml` in the current directory or one of its parents.
+
+With no files, Rulebook checks the files the Rules select. It needs a Rulebook file for that: `--rule` has no `files` patterns to list from, so `--rule` without files is a tool error. Rulebook lists the files under the Rulebook file's directory that each Rule's `files` patterns select, and skips the paths that directory's `.gitignore` ignores. It reads only that one `.gitignore`. Paths are shown relative to the current directory, as given paths are. When you give files, Rulebook checks those and doesn't list anything.
 
 | Option                 | Default | Meaning                                                                                                           |
 | ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -103,7 +105,7 @@ bun check              # format check, lint, types and tests
 bun check --no-script  # types only
 bun test               # tests only
 bunx oxfmt             # format
-bun run rulebook       # check this repo's own files against its rulebook.yml (live, needs .env)
+bun run rulebook       # check the files this repo's rulebook.yml selects (live, needs .env)
 ```
 
 The tests run offline against a fake decision model. Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before changing code.

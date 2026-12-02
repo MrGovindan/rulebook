@@ -181,16 +181,6 @@ describe('a run that hits a tool error while checking', () => {
 })
 
 describe('a run with a bad invocation', () => {
-  test('no files are given', async () => {
-    const { outcome, stdout, stderr, modelCalls } = await run(['--rule', rule])
-
-    expect(outcome).toBe('hit a tool error')
-    expect(stderr).toEqual(['\nERROR\n  Missing required argument: files'])
-    expect(stdout).toHaveLength(1)
-    expect(stdout[0]).toStartWith('USAGE')
-    expect(modelCalls).toBe(0)
-  })
-
   test('--rule is given twice, so Jev is never asked anything', async () => {
     const { outcome, stderr, modelCalls } = await run([follows, '--rule', rule, '--rule', otherRule], {
       [follows]: { [rule]: 0.9, [otherRule]: 0.9 },

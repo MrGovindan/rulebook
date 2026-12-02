@@ -53,6 +53,8 @@ const formatBrokenRule = (ruleName: RuleName, failing: ReadonlyArray<FailingVerd
 
 export const RULE_AND_RULEBOOK_CONFLICT_LINE = "rulebook: --rule and --rulebook can't be used together"
 
+export const NO_FILES_GIVEN_LINE = 'rulebook: --rule needs files to check'
+
 export const formatNoRulebookFile = (directory: string) =>
   `rulebook: no rulebook.yml in ${directory} or any parent; pass --rule or --rulebook`
 
@@ -63,6 +65,7 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
   Match.value(error).pipe(
     Match.tag('NoRulebookFile', ({ directory }) => [formatNoRulebookFile(directory)]),
     Match.tag('RuleAndRulebookConflict', () => [RULE_AND_RULEBOOK_CONFLICT_LINE]),
+    Match.tag('NoFilesGiven', () => [NO_FILES_GIVEN_LINE]),
     Match.tag('BrokenRulebookFile', ({ path, problems }) =>
       Array.map(problems, (problem) => `rulebook: ${path}: ${problem}`),
     ),

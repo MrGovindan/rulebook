@@ -5,7 +5,7 @@
   "scripts": {
     "prepare": "effect-tsgo patch --oxlint && husky",
     "check": "oxfmt --check && oxlint --deny-warnings --disable-nested-config --no-error-on-unmatched-pattern && bun check && bun test",
-    "rulebook": "bun src/main.ts $(git ls-files -- '*.ts' ':!repos')"
+    "rulebook": "bun src/main.ts"
   },
   "dependencies": {
     "@effect/ai-typesafe": "4.2.0",

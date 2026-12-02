@@ -25,21 +25,23 @@ const warnIfPassThresholdIgnored = (
   })
 
 const readRulesAndCheckFiles = (
-  paths: ReadonlyArray<string>,
+  files: ReadonlyArray<string>,
   ruleSource: RuleSource,
   concurrency: Concurrency,
   isFailFast: boolean,
 ) =>
   Effect.gen(function* () {
-    const { rules, maybeRulebookFilePath } = yield* readRules(ruleSource)
+    const { rules, maybeRulebookFilePath, listFilesTheRulesSelect } = yield* readRules(ruleSource)
     yield* warnIfPassThresholdIgnored(ruleSource.maybePassThreshold, maybeRulebookFilePath)
-    return yield* checkFiles(paths, rules, concurrency, isFailFast)
+    const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
+    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast)
+    return { verdicts, fileCount: paths.length }
   })
 
 export const rulebook = Command.make(
   'rulebook',
   {
-    files: Argument.String('files').pipe(Argument.variadic({ min: 1 })),
+    files: Argument.String('files').pipe(Argument.variadic()),
     maybeRule: Flag.String('rule').pipe(Flag.withSchema(Rule), Flag.optional),
     maybeGivenRulebookFilePath: Flag.String('rulebook').pipe(Flag.optional),
     maybePassThreshold: Flag.Finite('pass-threshold').pipe(Flag.withSchema(PassThreshold), Flag.optional),
@@ -48,11 +50,10 @@ export const rulebook = Command.make(
   },
   ({ files, concurrency, isFailFast, ...ruleSource }) =>
     Effect.gen(function* () {
-      const paths = Array.dedupe(files)
-      const verdicts = yield* readRulesAndCheckFiles(paths, ruleSource, concurrency, isFailFast).pipe(
+      const { verdicts, fileCount } = yield* readRulesAndCheckFiles(files, ruleSource, concurrency, isFailFast).pipe(
         Effect.tapError(reportToolError),
       )
-      yield* Effect.forEach(formatVerdicts(verdicts, paths.length), (line) => Console.log(line))
+      yield* Effect.forEach(formatVerdicts(verdicts, fileCount), (line) => Console.log(line))
       return yield* failIfRuleBroken(verdicts)
     }),
 )

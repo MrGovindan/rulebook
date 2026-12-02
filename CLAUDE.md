@@ -14,11 +14,15 @@ Tests run offline against a fake `DecisionModel`. A live run calls Jev and needs
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues on `MrGovindan/rulebook`, through the `gh` CLI. The labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
+Issues are tracked in GitHub Issues on `MrGovindan/rulebook`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` at the repo root, and ADRs in `docs/adr/` when a decision needs one. Load the `domain-modeling` skill when you edit either.
+Single-context: one `GLOSSARY.md` at the repo root, and ADRs in `docs/adr/` when a decision needs one. Load the `domain-modeling` skill when you edit either. See `docs/agents/domain.md`.
 
 ### Deviations
 

@@ -23,13 +23,29 @@
               "InvalidPassThreshold",
               "InvalidConcurrency",
               "UnreadableFile",
+              "BrokenRulebookFile",
+              "NoRulebookGiven",
               "UnansweredFile",
               "RuleBroken",
               "FailedFast",
               "Verdict"
             ]
           },
-          { "from": "package", "package": "effect", "name": ["AiError", "PlatformError", "Exit", "Brand"] }
+          {
+            "from": "package",
+            "package": "effect",
+            "name": [
+              "AiError",
+              "PlatformError",
+              "Exit",
+              "Brand",
+              "Option",
+              "Path",
+              "EncodingError",
+              "SchemaError",
+              "Issue"
+            ]
+          }
         ]
       }
     ],

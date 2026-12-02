@@ -148,17 +148,18 @@ const judgeFiles = (
 ) =>
   Effect.gen(function* () {
     const completed = yield* Ref.make<ReadonlyArray<Verdict>>([])
-    const pairs = Array.flatMap(rules, (rule) =>
-      Array.map(
-        Array.filter(files, (file) => rule.appliesTo(file.path)),
-        (file) => ({ rule, file }),
-      ),
-    )
+    const pairs = Array.flatMap(rules, (rule) => {
+      const filesTheRuleAppliesTo = Array.filter(files, (file) => rule.appliesTo(file.path))
+      return Array.map(filesTheRuleAppliesTo, (file) => ({ rule, file }))
+    })
     const judgments = Array.map(pairs, ({ rule, file }: Pair) =>
       judgeFile(rule, file).pipe(
         Effect.tap((verdict) => Ref.update(completed, Array.append(verdict))),
         Effect.filterOrFail(
-          (verdict) => !isFailing(verdict) || !isFailFast,
+          (verdict) => {
+            const shouldStop = isFailing(verdict) && isFailFast
+            return !shouldStop
+          },
           () => new FailedFast(),
         ),
       ),
@@ -168,7 +169,10 @@ const judgeFiles = (
         Ref.get(completed).pipe(
           Effect.map((done) =>
             Array.map(pairs, ({ rule, file }: Pair) =>
-              Array.findFirst(done, (verdict) => verdict.ruleName === rule.name && verdict.path === file.path).pipe(
+              Array.findFirst(done, (verdict) => {
+                const isVerdictForPair = verdict.ruleName === rule.name && verdict.path === file.path
+                return isVerdictForPair
+              }).pipe(
                 Option.getOrElse(() => new Verdict({ path: file.path, ruleName: rule.name, judgment: Option.none() })),
               ),
             ),

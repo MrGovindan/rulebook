@@ -41,7 +41,7 @@ type RulebookFileError =
 
 export interface RuleSource {
   readonly maybeRuleText: Option.Option<string>
-  readonly maybeRulebookPath: Option.Option<string>
+  readonly maybeGivenRulebookFilePath: Option.Option<string>
   readonly maybePassThresholdNumber: Option.Option<number>
 }
 
@@ -50,15 +50,16 @@ export interface RulesRead {
   readonly maybeRulebookFilePath: Option.Option<string>
 }
 
-const RULEBOOK_FILE_NAME = 'rulebook.yml'
+export const RULEBOOK_FILE_NAME = 'rulebook.yml'
 
 export const readRules = ({
   maybeRuleText,
-  maybeRulebookPath,
+  maybeGivenRulebookFilePath,
   maybePassThresholdNumber,
 }: RuleSource): Effect.Effect<RulesRead, RulebookFileError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    if (Option.isSome(maybeRuleText) && Option.isSome(maybeRulebookPath)) {
+    const isRuleAndRulebookConflicting = Option.isSome(maybeRuleText) && Option.isSome(maybeGivenRulebookFilePath)
+    if (isRuleAndRulebookConflicting) {
       return yield* new RuleAndRulebookConflict()
     }
     if (Option.isSome(maybeRuleText)) {
@@ -66,7 +67,10 @@ export const readRules = ({
       const rules = yield* readRuleFromFlags(maybeRuleText.value, passThresholdNumber)
       return { rules, maybeRulebookFilePath: Option.none() }
     }
-    const rulebookFilePath = Option.isSome(maybeRulebookPath) ? maybeRulebookPath.value : yield* findRulebookFile
+    const rulebookFilePath = yield* Option.match(maybeGivenRulebookFilePath, {
+      onNone: () => findRulebookFile,
+      onSome: Effect.succeed,
+    })
     const rules = yield* readRulebookFile(rulebookFilePath)
     return { rules, maybeRulebookFilePath: Option.some(rulebookFilePath) }
   })
@@ -82,14 +86,18 @@ const findRulebookFile = Effect.gen(function* () {
     }),
   )
   const candidates = Array.map(directories, (directory) => path.join(directory, RULEBOOK_FILE_NAME))
-  const maybeFound = yield* Effect.findFirst(candidates, (candidate) =>
-    fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false)),
-  )
+  const maybeFound = yield* Effect.findFirst(candidates, (candidate) => isRegularFile(fileSystem, candidate))
   const found = yield* Effect.fromOption(maybeFound).pipe(
     Effect.mapError(() => new NoRulebookFile({ directory: currentDirectory })),
   )
   return path.relative(currentDirectory, found)
 })
+
+const isRegularFile = (fileSystem: FileSystem.FileSystem, candidate: string) =>
+  fileSystem.stat(candidate).pipe(
+    Effect.map(({ type }) => type === 'File'),
+    Effect.orElseSucceed(() => false),
+  )
 
 const readRuleFromFlags = (ruleText: string, passThresholdNumber: number) =>
   Effect.gen(function* () {
@@ -100,38 +108,53 @@ const readRuleFromFlags = (ruleText: string, passThresholdNumber: number) =>
     return [{ name: RuleName.make(rule), rule, passThreshold, appliesTo: () => true }]
   })
 
-const readRulebookFile = (rulebookPath: string) =>
+const readRulebookFile = (rulebookFilePath: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
+    const text = yield* readRulebookFileText(rulebookFilePath)
+    const parsed = yield* parseYaml(text, rulebookFilePath)
+    const rulebookFile = yield* decodeRulebookFile(parsed, rulebookFilePath)
+    const directory = path.dirname(path.resolve(rulebookFilePath))
+    return Array.map(rulebookFile.rules, (entry) => toRulebookRule(entry, directory, path))
+  })
+
+const readRulebookFileText = (rulebookFilePath: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const text = yield* fileSystem.readFileString(rulebookPath).pipe(
+    return yield* fileSystem.readFileString(rulebookFilePath).pipe(
       Effect.mapError(
         ({ reason: { _tag, description } }) =>
           new UnreadableFile({
-            path: rulebookPath,
+            path: rulebookFilePath,
             reason: _tag,
             description: description ?? 'could not read the file',
           }),
       ),
     )
-    const parsed = yield* Effect.fromResult(Yaml.parse(text)).pipe(
-      Effect.mapError(({ message }) => new BrokenRulebookFile({ path: rulebookPath, problems: [message] })),
-    )
-    const rulebookFile = yield* Schema.decodeUnknownEffect(RulebookFile, {
-      errors: 'all',
-      onExcessProperty: 'error',
-      reportInput: true,
-    })(parsed).pipe(
-      Effect.mapError(({ issue }) => new BrokenRulebookFile({ path: rulebookPath, problems: describeProblems(issue) })),
-    )
-    const directory = path.dirname(path.resolve(rulebookPath))
-    return Array.map(rulebookFile.rules, (entry): RulebookRule => ({
-      name: entry.name,
-      rule: entry.rule,
-      passThreshold: entry['pass-threshold'],
-      appliesTo: appliesToFilesOf(entry.files, directory, path),
-    }))
   })
+
+const parseYaml = (text: string, rulebookFilePath: string) =>
+  Effect.fromResult(Yaml.parse(text)).pipe(
+    Effect.mapError(({ message }) => new BrokenRulebookFile({ path: rulebookFilePath, problems: [message] })),
+  )
+
+const decodeRulebookFile = (parsed: unknown, rulebookFilePath: string) =>
+  Schema.decodeUnknownEffect(RulebookFile, {
+    errors: 'all',
+    onExcessProperty: 'error',
+    reportInput: true,
+  })(parsed).pipe(
+    Effect.mapError(
+      ({ issue }) => new BrokenRulebookFile({ path: rulebookFilePath, problems: describeProblems(issue) }),
+    ),
+  )
+
+const toRulebookRule = (entry: typeof RulebookFileRule.Type, directory: string, path: Path.Path): RulebookRule => ({
+  name: entry.name,
+  rule: entry.rule,
+  passThreshold: entry['pass-threshold'],
+  appliesTo: appliesToFilesOf(entry.files, directory, path),
+})
 
 const describeProblems = (issue: SchemaIssue.Issue) =>
   Array.map(SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues, ({ message, path }) => {
@@ -145,12 +168,17 @@ const describePath = (path: ReadonlyArray<PropertyKey | { readonly key: Property
     return typeof key === 'string' ? `[${JSON.stringify(key)}]` : `[${String(key)}]`
   }).join('')
 
+const isOutsideDirectory = (relativePath: string, path: Path.Path) =>
+  Array.head(relativePath.split(path.sep)).pipe(Option.exists((firstSegment) => firstSegment === '..'))
+
 // PathFilter throws on a path that climbs out of the Rulebook file's directory, so those are dropped first.
 const appliesToFilesOf = (patterns: ReadonlyArray<string>, directory: string, path: Path.Path) => {
   const filter = PathFilter.select(patterns)
   return (givenPath: string) => {
     const relativePath = path.relative(directory, path.resolve(givenPath))
-    const isOutsideDirectory = Array.head(relativePath.split(path.sep)).pipe(Option.exists((first) => first === '..'))
-    return !isOutsideDirectory && !PathFilter.excludes(filter, relativePath)
+    if (isOutsideDirectory(relativePath, path)) {
+      return false
+    }
+    return !PathFilter.excludes(filter, relativePath)
   }
 }

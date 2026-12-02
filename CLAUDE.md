@@ -1,4 +1,4 @@
-Rulebook is a command-line checker that asks Jev, a decision model, whether code files follow a plain-English **Rule**: `bun src/main.ts <files...> --rule "<rule>"` exits `0` when every file passes, `1` when any fails, `2` on a tool error. It is a POC for the user's own repos; the build spec is the last decision in `.scratch/rulebook-poc/map.md`.
+Rulebook is a command-line checker that asks Jev, a decision model, whether code files follow a plain-English **Rule**: `bun src/main.ts <files...> --rule "<rule>"` exits `0` when every file passes, `1` when any fails, `2` on a tool error. It is built for the user's own repos, as a standalone CLI and as a pre-commit or CI check configured by files.
 
 Read `CODING_STANDARDS.md` before writing or reviewing code.
 
@@ -14,7 +14,7 @@ Tests run offline against a fake `DecisionModel`. A live run calls Jev and needs
 
 ### Issue tracker
 
-Issues are tracked locally in `docs/issues/`, one Markdown file per issue named `NN-slug.md`: a `# Title`, then `Label:` and `Status:` lines (`open` or `resolved`), then the body. The labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`. Wayfinder maps and their tickets live in `.scratch/<effort>/`.
+Issues are tracked in GitHub Issues on `MrGovindan/rulebook`, through the `gh` CLI. The labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
 
 ### Domain docs
 
@@ -22,7 +22,7 @@ Single-context: one `GLOSSARY.md` at the repo root, and ADRs in `docs/adr/` when
 
 ### Deviations
 
-When you find code that breaks `CODING_STANDARDS.md`, or a gap or deliberate skip you did not fix (including ones subagents and reviewers report), file an issue for it in `docs/issues/` without asking, as the Deviations section there describes. Number it after the highest file there. Give the place, the standard and the fix. Label it `ready-for-agent` when the fix is clear and needs no decision from me, and `needs-triage` when I have to decide something first (a design choice, a rename that might be rejected, a standard that may be wrong). File clear fixes and open decisions as separate issues. Check the open files in `docs/issues/` first so you don't file a duplicate. Don't file one for anything you fixed in the same change. List the issue numbers in your final summary.
+When you find code that breaks `CODING_STANDARDS.md`, or a gap or deliberate skip you did not fix (including ones subagents and reviewers report), file a GitHub issue for it without asking, as the Deviations section there describes. Give the place, the standard and the fix. Label it `ready-for-agent` when the fix is clear and needs no decision from me, and `needs-triage` when I have to decide something first (a design choice, a rename that might be rejected, a standard that may be wrong). File clear fixes and open decisions as separate issues. Check the open issues first so you don't file a duplicate. Don't file one for anything you fixed in the same change. List the issue numbers in your final summary.
 
 ### Effect
 

@@ -85,7 +85,7 @@ Readability is the primary standard. Every other section in this file serves it.
 
 ## Deviations
 
-- **A deviation you find becomes an issue.** If exploration or implementation turns up code that breaks a standard in this file, file an issue for it in `docs/issues/`. Don't fix it silently in an unrelated change, and don't leave it unmentioned.
+- **A deviation you find becomes an issue.** If exploration or implementation turns up code that breaks a standard in this file, file a GitHub issue for it. Don't fix it silently in an unrelated change, and don't leave it unmentioned.
 - **Fix it in the same change only when you are already editing that code.** A deviation in a line or function you are touching is fixed there. Anything outside the change you are making gets an issue, so the diff stays about one thing.
 - **An issue names the place, the standard and the fix.** Give the file and symbol, the standard it breaks (quote the bold lead sentence), and what the compliant code looks like.
 - **No `TODO` comments.** A `TODO` is a comment that goes stale (see Comments), and an issue is where the work gets tracked.

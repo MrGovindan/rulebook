@@ -171,7 +171,6 @@ const describePath = (path: ReadonlyArray<PropertyKey | { readonly key: Property
 const isOutsideDirectory = (relativePath: string, path: Path.Path) =>
   Array.head(relativePath.split(path.sep)).pipe(Option.exists((firstSegment) => firstSegment === '..'))
 
-// PathFilter throws on a path that climbs out of the Rulebook file's directory, so those are dropped first.
 const appliesToFilesOf = (patterns: ReadonlyArray<string>, directory: string, path: Path.Path) => {
   const filter = PathFilter.select(patterns)
   return (givenPath: string) => {

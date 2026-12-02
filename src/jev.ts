@@ -2,9 +2,10 @@ import { TypeSafeClient, TypeSafeDecisionModel } from '@effect/ai-typesafe'
 import { Config, Effect, Layer, Option, Record, Redacted, Result } from 'effect'
 import { DecisionModel } from 'effect/ai'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
+import packageJson from '../package.json' with { type: 'json' }
 import { DecisionModelAccess, MissingCredentials } from './rulebook.ts'
 
-const USER_AGENT = 'rulebook/0.0.0'
+const USER_AGENT = `rulebook/${packageJson.version}`
 
 const isNotBlank = (value: string) => value.trim() !== ''
 

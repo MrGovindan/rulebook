@@ -3,6 +3,7 @@ import { Effect, Layer, Option, Record, Ref, Result, Schema } from 'effect'
 import { AiError, DecisionModel } from 'effect/ai'
 import { Command, TerminalCapabilities } from 'effect/cli'
 import { TestConsole } from 'effect/testing'
+import packageJson from '../package.json' with { type: 'json' }
 import { rulebook } from '../src/cli.ts'
 import { DecisionModelAccess, MissingCredentials } from '../src/rulebook.ts'
 
@@ -113,7 +114,7 @@ const runCommand = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers, m
     const context = yield* Layer.build(
       Layer.mergeAll(fakeDecisionModelAccess, NodeServices.layer, TestConsole.layer, plainTerminal),
     )
-    const outcome = yield* Command.runWith(rulebook, { version: '0.0.0' })(args).pipe(
+    const outcome = yield* Command.runWith(rulebook, { version: packageJson.version })(args).pipe(
       Effect.provideContext(context),
       Effect.as('succeeded'),
       Effect.catchTag('RuleBroken', () => Effect.succeed('broke the rule')),

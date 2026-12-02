@@ -33,7 +33,7 @@ Readability is the primary standard. Every other section in this file serves it.
 ## Config
 
 - **Where Jev lives comes from the environment; how rulebook judges is code.** The endpoint, key and model (`JEV_API_URL`, `JEV_API_KEY` with `Config.Redacted`, `JEV_MODEL`) are per-user, so they are read from `.env`. The User-Agent is a named constant until a user needs to change it.
-- **Settings for one run are CLI flags, not config.** A value a user tunes per run, such as the pass threshold, the concurrency or fail-fast, is a flag with a default, decoded into its branded type like a **Rule**.
+- **A setting for one run is a CLI flag; a setting of a Rule lives in the Rulebook file.** A value a user picks per run, such as the concurrency or fail-fast, is a flag with a default, decoded into its branded type like a **Rule**. A value tied to one **Rule**, such as its pass threshold or the files it applies to, is a key on its entry in the Rulebook file, decoded with `Schema`, with no default.
 - **Every key is required.** Give no defaults in `Config.*`, so a missing binding fails at startup as a tool error.
 - **Group config by domain concept, not by consumer.** When a second key arrives, keep one `Config.all` object per concept, with the concept as the env-var prefix (`JEV_*`), and have each service destructure the fields it reads.
 

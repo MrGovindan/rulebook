@@ -1,0 +1,108 @@
+# Rulebook
+
+Rulebook checks whether code files follow rules written in plain English. A linter can't check a rule like "Comments explain why, never what". Rulebook asks Jev, a decision model, how likely it is that each file follows each **Rule**. A file passes a Rule when that **Score** is at or above the Rule's **Pass threshold**.
+
+You can run it by hand, or as a pre-commit or CI check that reads its Rules from a `rulebook.yml` in the repo.
+
+```sh
+$ bun src/main.ts src/*.ts --rule "The file contains no switch statement."
+5 files follow all 1 rules.
+```
+
+The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
+
+## Setup
+
+```sh
+bun install
+cp .env.example .env
+```
+
+Fill in `JEV_API_KEY` in `.env`. All three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL` are required. Bun loads `.env` from the directory you run it in. If you run Rulebook from another repo, set the three variables in your environment or in that repo's `.env`.
+
+## Usage
+
+```sh
+bun src/main.ts <files...> [--rule "<rule>" | --rulebook <path>] [options]
+```
+
+Rules come from one of three places:
+
+- `--rule "<rule>"` checks every file against this one Rule. It can't be combined with `--rulebook`.
+- `--rulebook <path>` reads the Rules from that Rulebook file.
+- With neither flag, Rulebook uses the nearest `rulebook.yml` in the current directory or one of its parents.
+
+| Option                 | Default | Meaning                                                                                                           |
+| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--pass-threshold <n>` | `0.5`   | Pass threshold for the `--rule` Rule, greater than 0 and less than 1. A Rulebook file ignores it, with a warning. |
+| `--concurrency <n>`    | `8`     | How many files are judged at once.                                                                                |
+| `--fail-fast`          | off     | Stop at the first failing file. The Verdicts it hadn't reached are reported as not judged.                        |
+
+### Exit codes
+
+| Code | Meaning                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------ |
+| `0`  | Every file passes every Rule that applies to it, or no Rule applies to any file.                       |
+| `1`  | At least one file breaks a Rule.                                                                       |
+| `2`  | Tool error: missing config, a broken Rulebook file, an unreadable file or a request Jev didn't answer. |
+
+### Output
+
+Failing files are grouped under the Rule they break, with their Score:
+
+```text
+No switch statements
+  src/report.ts: fails (follows the rule: 0.12)
+1 of 5 files break 1 of 3 rules.
+```
+
+Errors and warnings go to stderr, prefixed with `rulebook:`.
+
+## The Rulebook file
+
+```yaml
+rules:
+  - name: No switch statements
+    pass-threshold: 0.5
+    files: ['src/**/*.ts']
+    rule: >-
+      The file contains no switch statement.
+
+  - name: Only the entry point prints
+    pass-threshold: 0.5
+    files: ['src/**/*.ts', '!src/main.ts']
+    rule: >-
+      Outside the program's entry point, code never writes output or ends the process.
+```
+
+Each entry needs all four keys, and any other key is an error:
+
+- **`name`** is a short, single-line label shown in reports. Each name must be unique.
+- **`rule`** is the Rule itself, in plain English. YAML's `>-` lets it span lines.
+- **`pass-threshold`** is the lowest Score that passes, greater than 0 and less than 1. Write Rules so that a model can judge them confidently, then tune this number against real files.
+- **`files`** is a list of glob patterns, relative to the Rulebook file's directory. A pattern that starts with `!` excludes, and the last pattern a path matches decides. Rulebook ignores files outside the Rulebook file's directory.
+
+You can pass Rulebook more files than its Rules cover: a file is judged only against the Rules whose `files` match it. When the Rulebook file is broken, Rulebook lists every problem before it judges any file.
+
+This repo's own [`rulebook.yml`](rulebook.yml) is a working example.
+
+## As a pre-commit check
+
+Pass the staged files. Rulebook skips the ones no Rule applies to:
+
+```sh
+bun /path/to/rulebook/src/main.ts $(git diff --cached --name-only --diff-filter=ACM)
+```
+
+The exit code fails the commit when a file breaks a Rule or Rulebook can't finish.
+
+## Development
+
+```sh
+bun check              # format check, lint, types and tests
+bun check --no-script  # types only
+bun test               # tests only
+bunx oxfmt             # format
+```
+
+The tests run offline against a fake decision model. Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before changing code.

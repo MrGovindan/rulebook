@@ -53,14 +53,21 @@ const formatBrokenRule = (ruleName: RuleName, failing: ReadonlyArray<FailingVerd
 
 export const INVALID_PASS_THRESHOLD_LINE = 'rulebook: --pass-threshold must be greater than 0 and less than 1'
 
-export const NO_RULEBOOK_GIVEN_LINE = 'rulebook: pass --rule or --rulebook'
+export const RULE_AND_RULEBOOK_CONFLICT_LINE = "rulebook: --rule and --rulebook can't be used together"
+
+export const formatNoRulebookFile = (directory: string) =>
+  `rulebook: no rulebook.yml in ${directory} or any parent; pass --rule or --rulebook`
+
+export const formatPassThresholdIgnored = (rulebookPath: string) =>
+  `rulebook: warning: --pass-threshold is ignored for Rules in ${rulebookPath}; each sets its own pass-threshold`
 
 export const INVALID_CONCURRENCY_LINE = 'rulebook: --concurrency must be a whole number of at least 1'
 
 export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
   Match.value(error).pipe(
     Match.tag('EmptyRule', () => ['rulebook: --rule must not be empty']),
-    Match.tag('NoRulebookGiven', () => [NO_RULEBOOK_GIVEN_LINE]),
+    Match.tag('NoRulebookFile', ({ directory }) => [formatNoRulebookFile(directory)]),
+    Match.tag('RuleAndRulebookConflict', () => [RULE_AND_RULEBOOK_CONFLICT_LINE]),
     Match.tag('InvalidPassThreshold', () => [INVALID_PASS_THRESHOLD_LINE]),
     Match.tag('InvalidConcurrency', () => [INVALID_CONCURRENCY_LINE]),
     Match.tag('BrokenRulebookFile', ({ path, problems }) =>

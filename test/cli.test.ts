@@ -191,15 +191,6 @@ describe('a run with a bad invocation', () => {
     expect(modelCalls).toBe(0)
   })
 
-  test('neither --rule nor --rulebook is given', async () => {
-    const { outcome, stdout, stderr, modelCalls } = await run([follows], { [follows]: { [rule]: 0.9 } })
-
-    expect(outcome).toBe('hit a tool error')
-    expect(stdout).toEqual([])
-    expect(stderr).toEqual(['rulebook: pass --rule or --rulebook'])
-    expect(modelCalls).toBe(0)
-  })
-
   test('--rule is given twice, so Jev is never asked anything', async () => {
     const { outcome, stdout, modelCalls } = await run([follows, '--rule', rule, '--rule', otherRule], {
       [follows]: { [rule]: 0.9, [otherRule]: 0.9 },

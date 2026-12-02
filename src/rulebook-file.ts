@@ -1,7 +1,14 @@
 import { Array, Effect, FileSystem, Option, Path, PathFilter, Schema, SchemaIssue } from 'effect'
 import { Yaml } from 'effect/encoding'
-import { BrokenRulebookFile, EmptyRule, InvalidPassThreshold, NoRulebookGiven, UnreadableFile } from './rulebook.ts'
-import { PassThreshold, Rule, RuleName } from './rulebook.ts'
+import {
+  BrokenRulebookFile,
+  EmptyRule,
+  InvalidPassThreshold,
+  NoRulebookFile,
+  RuleAndRulebookConflict,
+  UnreadableFile,
+} from './rulebook.ts'
+import { DEFAULT_PASS_THRESHOLD, PassThreshold, Rule, RuleName } from './rulebook.ts'
 import type { RulebookRule } from './rulebook.ts'
 
 const RulebookFileRule = Schema.Struct({
@@ -24,27 +31,65 @@ const RulebookFile = Schema.Struct({
   rules: Schema.Array(RulebookFileRule).check(Schema.isMinLength(1), hasUniqueNames),
 })
 
-type RulebookFileError = EmptyRule | InvalidPassThreshold | NoRulebookGiven | UnreadableFile | BrokenRulebookFile
+type RulebookFileError =
+  | EmptyRule
+  | InvalidPassThreshold
+  | NoRulebookFile
+  | RuleAndRulebookConflict
+  | UnreadableFile
+  | BrokenRulebookFile
 
 export interface RuleSource {
   readonly maybeRuleText: Option.Option<string>
   readonly maybeRulebookPath: Option.Option<string>
-  readonly passThresholdNumber: number
+  readonly maybePassThresholdNumber: Option.Option<number>
 }
+
+export interface RulesRead {
+  readonly rules: ReadonlyArray<RulebookRule>
+  readonly maybeRulebookFilePath: Option.Option<string>
+}
+
+const RULEBOOK_FILE_NAME = 'rulebook.yml'
 
 export const readRules = ({
   maybeRuleText,
   maybeRulebookPath,
-  passThresholdNumber,
-}: RuleSource): Effect.Effect<ReadonlyArray<RulebookRule>, RulebookFileError, FileSystem.FileSystem | Path.Path> =>
-  Option.match(maybeRuleText, {
-    onSome: (ruleText) => readRuleFromFlags(ruleText, passThresholdNumber),
-    onNone: () =>
-      Option.match(maybeRulebookPath, {
-        onSome: readRulebookFile,
-        onNone: () => Effect.fail(new NoRulebookGiven()),
-      }),
+  maybePassThresholdNumber,
+}: RuleSource): Effect.Effect<RulesRead, RulebookFileError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    if (Option.isSome(maybeRuleText) && Option.isSome(maybeRulebookPath)) {
+      return yield* new RuleAndRulebookConflict()
+    }
+    if (Option.isSome(maybeRuleText)) {
+      const passThresholdNumber = Option.getOrElse(maybePassThresholdNumber, () => DEFAULT_PASS_THRESHOLD)
+      const rules = yield* readRuleFromFlags(maybeRuleText.value, passThresholdNumber)
+      return { rules, maybeRulebookFilePath: Option.none() }
+    }
+    const rulebookFilePath = Option.isSome(maybeRulebookPath) ? maybeRulebookPath.value : yield* findRulebookFile
+    const rules = yield* readRulebookFile(rulebookFilePath)
+    return { rules, maybeRulebookFilePath: Option.some(rulebookFilePath) }
   })
+
+const findRulebookFile = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const currentDirectory = process.cwd()
+  const directories = Array.unfold(Option.some(currentDirectory), (maybeDirectory) =>
+    Option.map(maybeDirectory, (directory) => {
+      const parent = path.dirname(directory)
+      return [directory, parent === directory ? Option.none() : Option.some(parent)] as const
+    }),
+  )
+  const candidates = Array.map(directories, (directory) => path.join(directory, RULEBOOK_FILE_NAME))
+  const maybeFound = yield* Effect.findFirst(candidates, (candidate) =>
+    fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false)),
+  )
+  const found = yield* Effect.fromOption(maybeFound).pipe(
+    Effect.mapError(() => new NoRulebookFile({ directory: currentDirectory })),
+  )
+  return path.relative(currentDirectory, found)
+})
 
 const readRuleFromFlags = (ruleText: string, passThresholdNumber: number) =>
   Effect.gen(function* () {

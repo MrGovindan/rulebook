@@ -48,10 +48,15 @@ export class BrokenRulebookFile extends Schema.TaggedError<BrokenRulebookFile, {
   },
 ) {}
 
-export class NoRulebookGiven extends Schema.TaggedError<NoRulebookGiven, { readonly brand: unique symbol }>()(
-  'NoRulebookGiven',
-  {},
+export class NoRulebookFile extends Schema.TaggedError<NoRulebookFile, { readonly brand: unique symbol }>()(
+  'NoRulebookFile',
+  { directory: Schema.String },
 ) {}
+
+export class RuleAndRulebookConflict extends Schema.TaggedError<
+  RuleAndRulebookConflict,
+  { readonly brand: unique symbol }
+>()('RuleAndRulebookConflict', {}) {}
 
 export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonly brand: unique symbol }>()(
   'UnansweredFile',
@@ -70,7 +75,8 @@ export type ToolError =
   | InvalidConcurrency
   | UnreadableFile
   | BrokenRulebookFile
-  | NoRulebookGiven
+  | NoRulebookFile
+  | RuleAndRulebookConflict
   | UnansweredFile
 
 export interface RulebookRule {

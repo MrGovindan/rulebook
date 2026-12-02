@@ -69,17 +69,6 @@ describe('a run with a Rulebook file that cannot be read', () => {
     expect(stderr[0]).toStartWith('rulebook: no/such/rulebook.yml: NotFound: ')
     expect(modelCalls).toBe(0)
   })
-
-  test('a broken Rulebook file is ignored when --rule is given', async () => {
-    const { outcome, stdout, stderr } = await run(
-      [follows, '--rule', rule, ...rulebookFlags('broken-duplicate-key.yml')],
-      { [follows]: { [rule]: 0.9 } },
-    )
-
-    expect(outcome).toBe('succeeded')
-    expect(stdout).toEqual(['1 files follow all 1 rules.'])
-    expect(stderr).toEqual([])
-  })
 })
 
 describe('a run with a Rule that sets its own pass threshold', () => {

@@ -12,6 +12,10 @@ _Avoid_: Lint rule, check, policy
 The one set of **Rules** a project keeps; a file passes when it follows every **Rule** in the **Rulebook**.
 _Avoid_: Ruleset, config, policy file
 
+**Rulebook file**:
+The file in a project that holds its **Rulebook**.
+_Avoid_: Config file, rules file
+
 **Verdict**:
 The outcome for one file against one **Rule**: **pass** or **fail**, with its **Score**, or **not judged** when a **Fail fast** run stopped before reaching it. It passes when its **Score** is at or above the **Pass threshold**. A file the model left unanswered has no **Verdict**.
 _Avoid_: Result, finding, violation

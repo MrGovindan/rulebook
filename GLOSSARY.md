@@ -5,11 +5,11 @@ A command-line checker that asks a decision model whether code files follow a pr
 ## Language
 
 **Rule**:
-A single plain-English statement about how code in a project should be written, judged by the decision model rather than by code.
+A single plain-English statement about how code in a project should be written, judged by the decision model rather than by code. It applies to the files its **Rulebook file** entry selects.
 _Avoid_: Lint rule, check, policy
 
 **Rulebook**:
-The one set of **Rules** a project keeps; a file passes when it follows every **Rule** in the **Rulebook**.
+The one set of **Rules** a project keeps; a file passes when it follows every **Rule** in the **Rulebook** that applies to it.
 _Avoid_: Ruleset, config, policy file
 
 **Rulebook file**:

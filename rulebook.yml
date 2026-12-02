@@ -73,6 +73,18 @@ rules:
       Console.log, Console.error, console.*, Effect.log, Effect.logError or process.exit.
       Failures are returned as typed errors.
 
+  - name: Code reads top-down
+    pass-threshold: 0.45
+    files: ['src/**/*.ts']
+    rule: >-
+      Code is ordered top-down so it reads like prose: a file's main export or high-level flow
+      comes first, and the helpers it calls are defined below it, in roughly the order they are
+      used. Each function either orchestrates named steps or does detail work, not both, and
+      reads top to bottom as plain steps without deep nesting. Imports, shared constants and
+      types may sit at the top. A value that is used while the module loads, outside any
+      function body, has to be defined before that use, so placing it above is fine. A file
+      with only one function follows this rule.
+
   - name: cli.ts exports only the Command
     pass-threshold: 0.5
     files: ['src/cli.ts']

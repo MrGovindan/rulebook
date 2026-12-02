@@ -6,38 +6,6 @@ import type { RuleSource } from './rulebook-file.ts'
 import { checkFiles, Concurrency, DEFAULT_CONCURRENCY, isFailing, PassThreshold, Rule, RuleBroken } from './rulebook.ts'
 import type { ToolError, Verdict } from './rulebook.ts'
 
-const reportToolError = (error: ToolError) => Effect.forEach(formatToolErrorLines(error), (line) => Console.error(line))
-
-const failIfRuleBroken = (verdicts: ReadonlyArray<Verdict>) => {
-  const hasFailingFile = Array.some(verdicts, isFailing)
-  return hasFailingFile ? Effect.fail(new RuleBroken()) : Effect.void
-}
-
-const warnIfPassThresholdIgnored = (
-  maybePassThreshold: Option.Option<PassThreshold>,
-  maybeRulebookFilePath: Option.Option<string>,
-) =>
-  Effect.gen(function* () {
-    const isPassThresholdIgnored = Option.isSome(maybePassThreshold) && Option.isSome(maybeRulebookFilePath)
-    if (isPassThresholdIgnored) {
-      yield* Console.error(formatPassThresholdIgnored(maybeRulebookFilePath.value))
-    }
-  })
-
-const readRulesAndCheckFiles = (
-  files: ReadonlyArray<string>,
-  ruleSource: RuleSource,
-  concurrency: Concurrency,
-  isFailFast: boolean,
-) =>
-  Effect.gen(function* () {
-    const { rules, maybeRulebookFilePath, listFilesTheRulesSelect } = yield* readRules(ruleSource)
-    yield* warnIfPassThresholdIgnored(ruleSource.maybePassThreshold, maybeRulebookFilePath)
-    const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
-    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast)
-    return { verdicts, fileCount: paths.length }
-  })
-
 export const rulebook = Command.make(
   'rulebook',
   {
@@ -57,3 +25,35 @@ export const rulebook = Command.make(
       return yield* failIfRuleBroken(verdicts)
     }),
 )
+
+const readRulesAndCheckFiles = (
+  files: ReadonlyArray<string>,
+  ruleSource: RuleSource,
+  concurrency: Concurrency,
+  isFailFast: boolean,
+) =>
+  Effect.gen(function* () {
+    const { rules, maybeRulebookFilePath, listFilesTheRulesSelect } = yield* readRules(ruleSource)
+    yield* warnIfPassThresholdIgnored(ruleSource.maybePassThreshold, maybeRulebookFilePath)
+    const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
+    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast)
+    return { verdicts, fileCount: paths.length }
+  })
+
+const warnIfPassThresholdIgnored = (
+  maybePassThreshold: Option.Option<PassThreshold>,
+  maybeRulebookFilePath: Option.Option<string>,
+) =>
+  Effect.gen(function* () {
+    const isPassThresholdIgnored = Option.isSome(maybePassThreshold) && Option.isSome(maybeRulebookFilePath)
+    if (isPassThresholdIgnored) {
+      yield* Console.error(formatPassThresholdIgnored(maybeRulebookFilePath.value))
+    }
+  })
+
+const reportToolError = (error: ToolError) => Effect.forEach(formatToolErrorLines(error), (line) => Console.error(line))
+
+const failIfRuleBroken = (verdicts: ReadonlyArray<Verdict>) => {
+  const hasFailingFile = Array.some(verdicts, isFailing)
+  return hasFailingFile ? Effect.fail(new RuleBroken()) : Effect.void
+}

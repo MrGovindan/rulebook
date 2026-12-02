@@ -24,10 +24,13 @@ const formatBrokenRule = (rule: Rule, failing: ReadonlyArray<Verdict>) => {
 
 export const INVALID_PASS_THRESHOLD_LINE = 'rulebook: --pass-threshold must be greater than 0 and less than 1'
 
+export const INVALID_CONCURRENCY_LINE = 'rulebook: --concurrency must be a whole number of at least 1'
+
 export const formatToolError = (error: ToolError): string =>
   Match.value(error).pipe(
     Match.tag('EmptyRule', () => 'rulebook: --rule must not be empty'),
     Match.tag('InvalidPassThreshold', () => INVALID_PASS_THRESHOLD_LINE),
+    Match.tag('InvalidConcurrency', () => INVALID_CONCURRENCY_LINE),
     Match.tag(
       'UnreadableFile',
       'UnansweredFile',

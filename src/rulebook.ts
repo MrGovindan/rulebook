@@ -1,8 +1,6 @@
 import { Array, Effect, FileSystem, Schema } from 'effect'
 import { Decision, DecisionModel } from 'effect/ai'
 
-export const JUDGING_CONCURRENCY = 8
-
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
 export type Rule = typeof Rule.Type
 
@@ -13,10 +11,20 @@ export type PassThreshold = typeof PassThreshold.Type
 
 export const DEFAULT_PASS_THRESHOLD = PassThreshold.make(0.5)
 
+export const Concurrency = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(Schema.brand('Concurrency'))
+export type Concurrency = typeof Concurrency.Type
+
+export const DEFAULT_CONCURRENCY = Concurrency.make(8)
+
 export class EmptyRule extends Schema.TaggedError<EmptyRule, { readonly brand: unique symbol }>()('EmptyRule', {}) {}
 
 export class InvalidPassThreshold extends Schema.TaggedError<InvalidPassThreshold, { readonly brand: unique symbol }>()(
   'InvalidPassThreshold',
+  {},
+) {}
+
+export class InvalidConcurrency extends Schema.TaggedError<InvalidConcurrency, { readonly brand: unique symbol }>()(
+  'InvalidConcurrency',
   {},
 ) {}
 
@@ -40,7 +48,7 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 
-export type ToolError = EmptyRule | InvalidPassThreshold | UnreadableFile | UnansweredFile
+export type ToolError = EmptyRule | InvalidPassThreshold | InvalidConcurrency | UnreadableFile | UnansweredFile
 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
@@ -58,12 +66,14 @@ export const checkFiles = (
   paths: ReadonlyArray<string>,
   ruleTexts: ReadonlyArray<string>,
   passThresholdNumber: number,
+  concurrencyNumber: number,
 ) =>
   Effect.gen(function* () {
     const rules = yield* decodeRules(ruleTexts)
     const passThreshold = yield* decodePassThreshold(passThresholdNumber)
+    const concurrency = yield* decodeConcurrency(concurrencyNumber)
     const files = yield* readFiles(Array.dedupe(paths))
-    return yield* judgeFiles(rules, files, passThreshold)
+    return yield* judgeFiles(rules, files, passThreshold, concurrency)
   })
 
 const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
@@ -74,6 +84,9 @@ const decodeRule = (ruleText: string) =>
 
 const decodePassThreshold = (passThresholdNumber: number) =>
   Schema.decodeEffect(PassThreshold)(passThresholdNumber).pipe(Effect.mapError(() => new InvalidPassThreshold()))
+
+const decodeConcurrency = (concurrencyNumber: number) =>
+  Schema.decodeEffect(Concurrency)(concurrencyNumber).pipe(Effect.mapError(() => new InvalidConcurrency()))
 
 const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
 
@@ -91,9 +104,14 @@ const readFile = (path: string) =>
     return { path, content }
   })
 
-const judgeFiles = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<SourceFile>, passThreshold: PassThreshold) => {
+const judgeFiles = (
+  rules: ReadonlyArray<Rule>,
+  files: ReadonlyArray<SourceFile>,
+  passThreshold: PassThreshold,
+  concurrency: Concurrency,
+) => {
   const judgments = Array.flatMap(rules, (rule) => Array.map(files, (file) => judgeFile(rule, file, passThreshold)))
-  return Effect.all(judgments, { concurrency: JUDGING_CONCURRENCY })
+  return Effect.all(judgments, { concurrency })
 }
 
 const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =>

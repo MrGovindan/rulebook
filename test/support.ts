@@ -33,15 +33,31 @@ const plainTerminal = Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
   canPrompt: false,
 })
 
+const makeCallsInFlight = Effect.gen(function* () {
+  const inFlight = yield* Ref.make(0)
+  const maxInFlight = yield* Ref.make(0)
+  return {
+    start: Effect.gen(function* () {
+      const count = yield* Ref.updateAndGet(inFlight, (current) => current + 1)
+      yield* Ref.update(maxInFlight, (max) => Math.max(max, count))
+      yield* Effect.yieldNow
+    }),
+    finish: Ref.update(inFlight, (current) => current - 1),
+    max: Ref.get(maxInFlight),
+  }
+})
+
 export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}) =>
   Effect.gen(function* () {
     const modelCalls = yield* Ref.make(0)
+    const callsInFlight = yield* makeCallsInFlight
     const fakeDecisionModel = Layer.effect(
       DecisionModel.DecisionModel,
       DecisionModel.make({
         decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
           Effect.gen(function* () {
             yield* Ref.update(modelCalls, (count) => count + 1)
+            yield* callsInFlight.start
             const { path } = yield* Schema.decodeUnknownEffect(PathState)(state).pipe(Effect.orDie)
             const { follows: followsDecision } = yield* Schema.decodeUnknownEffect(FollowsDecisions)(decisions).pipe(
               Effect.orDie,
@@ -59,7 +75,7 @@ export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = 
               answers: { follows: { _tag: 'Probability' as const, probability: maybeAnswer.value } },
               usage: { inputTokens: undefined, outputTokens: undefined },
             }
-          }),
+          }).pipe(Effect.ensuring(callsInFlight.finish)),
       }),
     )
     const context = yield* Layer.build(
@@ -76,5 +92,6 @@ export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = 
       stdout: yield* TestConsole.logLines.pipe(Effect.provideContext(context)),
       stderr: yield* TestConsole.errorLines.pipe(Effect.provideContext(context)),
       modelCalls: yield* Ref.get(modelCalls),
+      maxCallsInFlight: yield* callsInFlight.max,
     }
   }).pipe(Effect.scoped, Effect.runPromise)

@@ -24,7 +24,9 @@
               "InvalidConcurrency",
               "UnreadableFile",
               "UnansweredFile",
-              "RuleBroken"
+              "RuleBroken",
+              "FailedFast",
+              "Verdict"
             ]
           },
           { "from": "package", "package": "effect", "name": ["AiError", "PlatformError", "Exit", "Brand"] }

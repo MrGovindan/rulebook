@@ -1,4 +1,4 @@
-import { Array, Effect, FileSystem, Schema } from 'effect'
+import { Array, Effect, FileSystem, Option, Ref, Schema } from 'effect'
 import { Decision, DecisionModel } from 'effect/ai'
 
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
@@ -53,9 +53,19 @@ export type ToolError = EmptyRule | InvalidPassThreshold | InvalidConcurrency | 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
   rule: Rule,
-  probability: Schema.Finite,
-  isPass: Schema.Boolean,
+  judgment: Schema.Option(Schema.Struct({ score: Schema.Finite, isPass: Schema.Boolean })),
 }) {}
+
+export const failingJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isPass }) => !isPass)
+
+export const isFailing = (verdict: Verdict) => Option.isSome(failingJudgment(verdict))
+
+class FailedFast extends Schema.TaggedError<FailedFast, { readonly brand: unique symbol }>()('FailedFast', {}) {}
+
+interface Pair {
+  readonly rule: Rule
+  readonly file: SourceFile
+}
 
 interface SourceFile {
   readonly path: string
@@ -67,13 +77,14 @@ export const checkFiles = (
   ruleTexts: ReadonlyArray<string>,
   passThresholdNumber: number,
   concurrencyNumber: number,
+  isFailFast: boolean,
 ) =>
   Effect.gen(function* () {
     const rules = yield* decodeRules(ruleTexts)
     const passThreshold = yield* decodePassThreshold(passThresholdNumber)
     const concurrency = yield* decodeConcurrency(concurrencyNumber)
     const files = yield* readFiles(Array.dedupe(paths))
-    return yield* judgeFiles(rules, files, passThreshold, concurrency)
+    return yield* judgeFiles(rules, files, passThreshold, concurrency, isFailFast)
   })
 
 const decodeRules = (ruleTexts: ReadonlyArray<string>) =>
@@ -109,10 +120,34 @@ const judgeFiles = (
   files: ReadonlyArray<SourceFile>,
   passThreshold: PassThreshold,
   concurrency: Concurrency,
-) => {
-  const judgments = Array.flatMap(rules, (rule) => Array.map(files, (file) => judgeFile(rule, file, passThreshold)))
-  return Effect.all(judgments, { concurrency })
-}
+  isFailFast: boolean,
+) =>
+  Effect.gen(function* () {
+    const completed = yield* Ref.make<ReadonlyArray<Verdict>>([])
+    const pairs = Array.flatMap(rules, (rule) => Array.map(files, (file) => ({ rule, file })))
+    const judgments = Array.map(pairs, ({ rule, file }: Pair) =>
+      judgeFile(rule, file, passThreshold).pipe(
+        Effect.tap((verdict) => Ref.update(completed, Array.append(verdict))),
+        Effect.filterOrFail(
+          (verdict) => !isFailing(verdict) || !isFailFast,
+          () => new FailedFast(),
+        ),
+      ),
+    )
+    return yield* Effect.all(judgments, { concurrency }).pipe(
+      Effect.catchTag('FailedFast', () =>
+        Ref.get(completed).pipe(
+          Effect.map((done) =>
+            Array.map(pairs, ({ rule, file }: Pair) =>
+              Array.findFirst(done, (verdict) => verdict.rule === rule && verdict.path === file.path).pipe(
+                Option.getOrElse(() => new Verdict({ path: file.path, rule, judgment: Option.none() })),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+  })
 
 const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =>
   Effect.gen(function* () {
@@ -121,8 +156,12 @@ const judgeFile = (rule: Rule, file: SourceFile, passThreshold: PassThreshold) =
         ({ reason: { _tag, message } }) => new UnansweredFile({ path: file.path, reason: _tag, description: message }),
       ),
     )
-    const probability = response.answers.follows.probability
-    return new Verdict({ path: file.path, rule, probability, isPass: probability >= passThreshold })
+    const score = response.answers.follows.probability
+    return new Verdict({
+      path: file.path,
+      rule,
+      judgment: Option.some({ score, isPass: score >= passThreshold }),
+    })
   })
 
 const followsTheRule = (rule: Rule) =>

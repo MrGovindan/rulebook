@@ -13,9 +13,17 @@ The one set of **Rules** a project keeps; a file passes when it follows every **
 _Avoid_: Ruleset, config, policy file
 
 **Verdict**:
-The decision model's judgment of whether one file follows one **Rule**: **pass** or **fail**, with the probability it gave. It passes when that probability is at or above the **Pass threshold**. A file the model left unanswered has no **Verdict**.
+The outcome for one file against one **Rule**: **pass** or **fail**, with its **Score**, or **not judged** when a **Fail fast** run stopped before reaching it. It passes when its **Score** is at or above the **Pass threshold**. A file the model left unanswered has no **Verdict**.
 _Avoid_: Result, finding, violation
 
+**Score**:
+How likely the decision model judges it that one file follows one **Rule**, from 0 to 1.
+_Avoid_: Probability, confidence, mark
+
 **Pass threshold**:
-The probability at or above which a **Verdict** passes; one value applies to every **Rule** in a run.
+The **Score** at or above which a **Verdict** passes; one value applies to every **Rule** in a run.
 _Avoid_: Cut-off, threshold (alone), confidence
+
+**Fail fast**:
+A run that stops judging at the first failing **Verdict**; the **Verdicts** it had not reached are **not judged**.
+_Avoid_: Bail, early exit

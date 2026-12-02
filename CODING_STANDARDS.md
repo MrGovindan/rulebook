@@ -12,7 +12,7 @@ Readability is the primary standard. Every other section in this file serves it.
 - **Use the idiom the audience recognises.** Reach for the combinator an Effect reader expects (`yield*` for sequential steps, `Option.match`, `Schema.decode`) over a hand-rolled equivalent. Point-free chains are fine when every step is a recognisable name, and a defect when the reader has to work out what flows through them.
 - **Name things in the domain's language.** A name says what the thing is or does, in terms a domain reader uses. Functions are verb phrases, values are nouns, and booleans read as questions (`isEmpty`, `hasFailingFile`). Avoid abbreviations and generic names such as `data`, `result`, `handle`, `process` and `util`.
 - **One word per concept.** The same thing gets the same name everywhere, and different things get different names. Take the word from the glossary, and if the glossary lacks it, add it there first.
-- **Name the intermediate step.** Bind a condition or intermediate value to a name instead of nesting expressions or writing a compound condition. `const followsTheRule = probability >= cutOff` followed by `if (followsTheRule)` reads as a sentence, where the same logic inline has to be decoded.
+- **Name the intermediate step.** Bind a condition or intermediate value to a name instead of nesting expressions or writing a compound condition. `const followsTheRule = score >= passThreshold` followed by `if (followsTheRule)` reads as a sentence, where the same logic inline has to be decoded.
 - **One level of abstraction per function.** A function either orchestrates named steps or does the detail, not both. Extract detail into a function named for its intent. The extraction has to hide something (see Design): a named step earns its place, a function that only forwards a call does not.
 - **Order code the way it is read.** Put the high-level flow first and its details below it. Steps appear in the order they happen, and related things sit next to each other. Declare a value near where it is used.
 - **The main line is the happy path.** Fail early and keep the success flow unindented. Avoid nested ternaries and `flatMap` pyramids. If the nesting is deeper than a reader can hold in their head, flatten it with `Effect.gen` or a named step.
@@ -33,7 +33,7 @@ Readability is the primary standard. Every other section in this file serves it.
 ## Config
 
 - **Where Jev lives comes from the environment; how rulebook judges is code.** The endpoint, key and model (`JEV_API_URL`, `JEV_API_KEY` with `Config.Redacted`, `JEV_MODEL`) are per-user, so they are read from `.env`. The User-Agent is a named constant until a user needs to change it.
-- **Settings for one run are CLI flags, not config.** A value a user tunes per run, such as the pass threshold or the concurrency, is a flag with a default, decoded into its branded type like a **Rule**.
+- **Settings for one run are CLI flags, not config.** A value a user tunes per run, such as the pass threshold, the concurrency or fail-fast, is a flag with a default, decoded into its branded type like a **Rule**.
 - **Every key is required.** Give no defaults in `Config.*`, so a missing binding fails at startup as a tool error.
 - **Group config by domain concept, not by consumer.** When a second key arrives, keep one `Config.all` object per concept, with the concept as the env-var prefix (`JEV_*`), and have each service destructure the fields it reads.
 
@@ -74,7 +74,7 @@ Readability is the primary standard. Every other section in this file serves it.
 ## Testing
 
 - **Integration tests first.** Test behaviour through the Command: the tests in `test/` run it with `Command.runWith` (the shared `run` helper in `test/support.ts`), real files from `test/fixtures/` and a fake `DecisionModel` layer, then asserts on the exit outcome and the printed lines. A unit test needs a stated reason: the code is hard to reach through the Command, or covering it there would multiply the cases. Code shaped only so a unit test can call it is a defect.
-- **The decision model is the only fake.** It returns a canned probability per path, or an `AiError`. Everything else (file reading, parsing, reporting) runs for real.
+- **The decision model is the only fake.** It returns a canned Score per path, or an `AiError`. Everything else (file reading, parsing, reporting) runs for real.
 - **Tests never call Jev.** The network belongs to the manual live run in the definition of done.
 - **A test reads as a user's run.** Name it for the situation (`a file at exactly the pass threshold passes`), give the arguments a user would type, and assert on what they would see: the exit code, stdout and stderr.
 

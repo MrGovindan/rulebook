@@ -1,4 +1,4 @@
-import { BunServices } from '@effect/platform-bun'
+import { NodeServices } from '@effect/platform-node'
 import { Effect, Layer, Option, Record, Ref, Result, Schema } from 'effect'
 import { AiError, DecisionModel } from 'effect/ai'
 import { Command, TerminalCapabilities } from 'effect/cli'
@@ -111,7 +111,7 @@ const runCommand = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers, m
         : Effect.succeed(Result.fail(new MissingCredentials({ keys: missingKeys }))),
     )
     const context = yield* Layer.build(
-      Layer.mergeAll(fakeDecisionModelAccess, BunServices.layer, TestConsole.layer, plainTerminal),
+      Layer.mergeAll(fakeDecisionModelAccess, NodeServices.layer, TestConsole.layer, plainTerminal),
     )
     const outcome = yield* Command.runWith(rulebook, { version: '0.0.0' })(args).pipe(
       Effect.provideContext(context),

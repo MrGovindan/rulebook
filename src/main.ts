@@ -1,7 +1,8 @@
-import { BunRuntime, BunServices } from '@effect/platform-bun'
-import { Effect, Exit, Layer, Match, Option } from 'effect'
+import { NodeRuntime, NodeServices } from '@effect/platform-node'
+import { ConfigProvider, Effect, Exit, Layer, Match, Option } from 'effect'
 import { Command } from 'effect/cli'
 import type { Runtime } from 'effect'
+import packageJson from '../package.json' with { type: 'json' }
 import { rulebook } from './cli.ts'
 import { Jev } from './jev.ts'
 import { RuleBroken } from './rulebook.ts'
@@ -16,8 +17,12 @@ const exitWithCode: Runtime.Teardown = (exit, onExit) => {
   onExit(exitCode)
 }
 
-Command.run(rulebook, { version: '0.0.0' }).pipe(
+// Node, unlike Bun, doesn't load .env by itself. The environment still wins over the file.
+const dotEnvFile = ConfigProvider.fromDotEnv().pipe(Effect.orElseSucceed(() => ConfigProvider.fromUnknown({})))
+const environmentThenDotEnv = ConfigProvider.layerAdd(dotEnvFile).pipe(Layer.provide(NodeServices.layer))
+
+Command.run(rulebook, { version: packageJson.version }).pipe(
   // oxlint-disable-next-line effecttsgo/strict-effect-provide -- this is the entry point
-  Effect.provide(Layer.merge(Jev, BunServices.layer)),
-  BunRuntime.runMain({ disableErrorReporting: true, teardown: exitWithCode }),
+  Effect.provide(Layer.mergeAll(Jev, NodeServices.layer).pipe(Layer.provide(environmentThenDotEnv))),
+  NodeRuntime.runMain({ disableErrorReporting: true, teardown: exitWithCode }),
 )

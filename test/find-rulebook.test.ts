@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { BunServices } from '@effect/platform-bun'
+import { NodeServices } from '@effect/platform-node'
 import { Effect, FileSystem, Layer, Path } from 'effect'
 import { formatNoRulebookFile, formatPassThresholdIgnored, RULE_AND_RULEBOOK_CONFLICT_LINE } from '../src/report.ts'
 import { RULEBOOK_FILE_NAME } from '../src/rulebook-file.ts'
@@ -24,7 +24,7 @@ interface DirectoryTree {
 
 const withDirectoryTree = <A>(use: (tree: DirectoryTree) => Promise<A>) =>
   Effect.gen(function* () {
-    const services = yield* Layer.build(BunServices.layer)
+    const services = yield* Layer.build(NodeServices.layer)
     return yield* buildTree(use).pipe(Effect.provideContext(services))
   }).pipe(Effect.scoped, Effect.runPromise)
 

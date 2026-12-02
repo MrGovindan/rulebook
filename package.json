@@ -1,25 +1,53 @@
 {
-  "name": "rulebook",
-  "private": true,
+  "name": "@constrained/rulebook",
+  "version": "0.1.0",
+  "description": "Checks whether code files follow rules written in plain English, by asking Jev, a decision model.",
+  "keywords": [
+    "cli",
+    "code-review",
+    "lint",
+    "linter",
+    "llm",
+    "rules"
+  ],
+  "homepage": "https://github.com/MrGovindan/rulebook#readme",
+  "bugs": "https://github.com/MrGovindan/rulebook/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrGovindan/rulebook.git"
+  },
+  "bin": {
+    "rulebook": "dist/rulebook.js"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "prepare": "effect-tsgo patch --oxlint && husky",
     "check": "oxfmt --check && oxlint --deny-warnings --disable-nested-config --no-error-on-unmatched-pattern && bun check && bun test",
-    "rulebook": "bun src/main.ts"
-  },
-  "dependencies": {
-    "@effect/ai-typesafe": "4.2.0",
-    "@effect/platform-bun": "4.2.0",
-    "effect": "4.2.0"
+    "rulebook": "bun src/main.ts",
+    "build": "bun build src/main.ts --target=node --minify --banner \"#!/usr/bin/env node\" --outfile dist/rulebook.js",
+    "prepack": "bun run build"
   },
   "devDependencies": {
+    "@effect/ai-typesafe": "4.2.0",
+    "@effect/platform-node": "4.2.0",
     "@effect/tsgo": "0.74.1",
     "@types/bun": "1.4.5",
+    "effect": "4.2.0",
     "husky": "9.1.7",
     "lint-staged": "17.6.3",
     "oxfmt": "0.81.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

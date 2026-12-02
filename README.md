@@ -5,25 +5,36 @@ Rulebook checks whether code files follow rules written in plain English. A lint
 You can run it by hand, or as a pre-commit or CI check that reads its Rules from a `rulebook.yml` in the repo.
 
 ```sh
-$ bun src/main.ts src/*.ts --rule "The file contains no switch statement."
+$ rulebook src/*.ts --rule "The file contains no switch statement."
 5 files follow all 1 rules.
 ```
 
 The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
-## Setup
+## Install
+
+Rulebook needs Node 20 or later. Install it as a dev dependency of the repo it checks:
 
 ```sh
-bun install
-cp .env.example .env
+npm install --save-dev @constrained/rulebook
 ```
 
-Fill in `JEV_API_KEY` in `.env`. Rulebook needs all three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL`. If any is unset or blank, it warns on stderr which ones are missing, judges no files and exits `0`, so a missing `.env` doesn't block a commit or a CI run. Bun loads `.env` from the directory you run it in. If you run Rulebook from another repo, set the three variables in your environment or in that repo's `.env`.
+Or run it without installing: `npx @constrained/rulebook <files...> --rule "<rule>"`.
+
+Then put the Jev credentials in a `.env` in the directory you run it from, or in your environment:
+
+```sh
+JEV_API_URL=https://opencode.ai/inference/go/systemone/v1
+JEV_API_KEY=<your key>
+JEV_MODEL=jev-1.14
+```
+
+Rulebook needs all three of `JEV_API_URL`, `JEV_API_KEY` and `JEV_MODEL`. If any is unset or blank, it warns on stderr which ones are missing, judges no files and exits `0`, so a missing `.env` doesn't block a commit or a CI run. Rulebook reads `.env` from the directory you run it in, and a variable set in the environment wins over the same one in `.env`.
 
 ## Usage
 
 ```sh
-bun src/main.ts [files...] [--rule "<rule>" | --rulebook <path>] [options]
+rulebook [files...] [--rule "<rule>" | --rulebook <path>] [options]
 ```
 
 Rules come from one of three places:
@@ -93,7 +104,7 @@ This repo's own [`rulebook.yml`](rulebook.yml) is a working example.
 Pass the staged files. Rulebook skips the ones no Rule applies to:
 
 ```sh
-bun /path/to/rulebook/src/main.ts $(git diff --cached --name-only --diff-filter=ACM)
+npx rulebook $(git diff --cached --name-only --diff-filter=ACM)
 ```
 
 The exit code fails the commit when a file breaks a Rule or Rulebook can't finish.
@@ -101,11 +112,19 @@ The exit code fails the commit when a file breaks a Rule or Rulebook can't finis
 ## Development
 
 ```sh
+bun install
+cp .env.example .env   # then fill in JEV_API_KEY, for live runs
+```
+
+```sh
 bun check              # format check, lint, types and tests
 bun check --no-script  # types only
 bun test               # tests only
 bunx oxfmt             # format
 bun run rulebook       # check the files this repo's rulebook.yml selects (live, needs .env)
+bun run build          # bundle the CLI for Node into dist/rulebook.js
 ```
 
-The tests run offline against a fake decision model. Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before changing code.
+The tests run offline against a fake decision model.
+
+To publish, bump `version` in `package.json` and run `npm publish`. Its `prepack` step builds `dist/rulebook.js`, which bundles every dependency, so the published package installs nothing else. Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before changing code.

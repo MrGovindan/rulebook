@@ -1,6 +1,6 @@
 {
   "name": "@constrained/rulebook",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Checks whether code files follow rules written in plain English, by asking Jev, a decision model.",
   "keywords": [
     "cli",

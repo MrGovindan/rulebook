@@ -1,10 +1,20 @@
 import { Array, Console, Effect, Option } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
-import { formatMissingCredentials, formatPassThresholdIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
+import { formatMissingCredentials, formatFlagsIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
 import { readRules } from './rulebook-file.ts'
 import type { RuleSource } from './rulebook-file.ts'
-import { checkFiles, Concurrency, DEFAULT_CONCURRENCY, isFailing, PassThreshold, Rule, RuleBroken } from './rulebook.ts'
-import type { MissingCredentials, ToolError, Verdict } from './rulebook.ts'
+import {
+  checkFiles,
+  Concurrency,
+  DEFAULT_CONCURRENCY,
+  isFailing,
+  Margin,
+  PassThreshold,
+  Reruns,
+  Rule,
+  RuleBroken,
+} from './rulebook.ts'
+import type { MissingCredentials, RulebookRule, ToolError, Verdict } from './rulebook.ts'
 
 export const rulebook = Command.make(
   'rulebook',
@@ -14,6 +24,8 @@ export const rulebook = Command.make(
     maybeGivenRulebookFilePath: Flag.String('rulebook').pipe(Flag.optional),
     maybePassThreshold: Flag.Finite('pass-threshold').pipe(Flag.withSchema(PassThreshold), Flag.optional),
     concurrency: Flag.Int('concurrency').pipe(Flag.withSchema(Concurrency), Flag.withDefault(DEFAULT_CONCURRENCY)),
+    maybeMargin: Flag.Finite('margin').pipe(Flag.withSchema(Margin), Flag.optional),
+    maybeReruns: Flag.Int('reruns').pipe(Flag.withSchema(Reruns), Flag.optional),
     isFailFast: Flag.Boolean('fail-fast').pipe(Flag.withDefault(false)),
   },
   ({ files, concurrency, isFailFast, ...ruleSource }) =>
@@ -37,31 +49,39 @@ const readRulesAndCheckFiles = (
 ) =>
   Effect.gen(function* () {
     const { rules, maybeRulebookFilePath, listFilesTheRulesSelect } = yield* readRules(ruleSource)
-    yield* warnIfPassThresholdIgnored(ruleSource.maybePassThreshold, maybeRulebookFilePath)
+    yield* warnIfFlagsIgnored(ruleSource, maybeRulebookFilePath)
     const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
     const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast)
-    return { verdicts, fileCount: paths.length }
+    return { verdicts, rules, fileCount: paths.length }
   })
 
-const warnIfPassThresholdIgnored = (
-  maybePassThreshold: Option.Option<PassThreshold>,
+const warnIfFlagsIgnored = (
+  { maybePassThreshold, maybeMargin, maybeReruns }: RuleSource,
   maybeRulebookFilePath: Option.Option<string>,
 ) =>
   Effect.gen(function* () {
-    const isPassThresholdIgnored = Option.isSome(maybePassThreshold) && Option.isSome(maybeRulebookFilePath)
-    if (isPassThresholdIgnored) {
-      yield* Console.error(formatPassThresholdIgnored(maybeRulebookFilePath.value))
+    if (Option.isNone(maybeRulebookFilePath)) {
+      return
+    }
+    const ignoredFlags = Array.getSomes([
+      Option.as(maybePassThreshold, '--pass-threshold'),
+      Option.as(maybeMargin, '--margin'),
+      Option.as(maybeReruns, '--reruns'),
+    ])
+    if (Array.isReadonlyArrayNonEmpty(ignoredFlags)) {
+      yield* Console.error(formatFlagsIgnored(ignoredFlags, maybeRulebookFilePath.value))
     }
   })
 
 interface CheckedFiles {
   readonly verdicts: ReadonlyArray<Verdict>
+  readonly rules: ReadonlyArray<RulebookRule>
   readonly fileCount: number
 }
 
-const reportVerdicts = ({ verdicts, fileCount }: CheckedFiles) =>
+const reportVerdicts = ({ verdicts, rules, fileCount }: CheckedFiles) =>
   Effect.gen(function* () {
-    yield* Effect.forEach(formatVerdicts(verdicts, fileCount), (line) => Console.log(line))
+    yield* Effect.forEach(formatVerdicts(verdicts, fileCount, rules), (line) => Console.log(line))
     return yield* failIfRuleBroken(verdicts)
   })
 

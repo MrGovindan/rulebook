@@ -16,6 +16,8 @@ const schemaProblems: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = 
     'broken-pass-threshold-out-of-range.yml',
     ['at ["rules"][0]["pass-threshold"]: Expected a value between 0 (excluded) and 1 (excluded), got 1'],
   ],
+  ['broken-margin-out-of-range.yml', ['at ["rules"][0]["margin"]: Expected a value between 0 and 0.5, got 0.6']],
+  ['broken-reruns-fractional.yml', ['at ["rules"][0]["reruns"]: Expected an integer, got 1.5']],
   ['broken-duplicate-name.yml', ['at ["rules"][1]["name"]: Duplicate name "No any type"']],
   [
     'broken-name-multi-line.yml',

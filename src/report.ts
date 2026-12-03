@@ -1,6 +1,15 @@
 import { Array, Match, Option } from 'effect'
-import { failingJudgment } from './rulebook.ts'
-import type { MissingCredentials, RuleName, ToolError, Verdict } from './rulebook.ts'
+import { failingJudgment, uncertainJudgment } from './rulebook.ts'
+import type {
+  Judgment,
+  Margin,
+  MissingCredentials,
+  PassThreshold,
+  RuleName,
+  RulebookRule,
+  ToolError,
+  Verdict,
+} from './rulebook.ts'
 
 interface FailingVerdict {
   readonly path: string
@@ -8,10 +17,18 @@ interface FailingVerdict {
   readonly score: number
 }
 
-export const formatVerdicts = (verdicts: ReadonlyArray<Verdict>, fileCount: number): ReadonlyArray<string> => {
+export const formatVerdicts = (
+  verdicts: ReadonlyArray<Verdict>,
+  fileCount: number,
+  rules: ReadonlyArray<RulebookRule>,
+): ReadonlyArray<string> => {
   if (Array.isReadonlyArrayEmpty(verdicts)) {
     return [formatNoRuleApplies(fileCount)]
   }
+  return [...formatOutcome(verdicts), ...formatUncertain(verdicts, rules)]
+}
+
+const formatOutcome = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<string> => {
   const ruleNames = Array.dedupe(Array.map(verdicts, (verdict) => verdict.ruleName))
   const files = Array.dedupe(Array.map(verdicts, (verdict) => verdict.path))
   const failing = Array.getSomes(Array.map(verdicts, toFailingVerdict))
@@ -51,6 +68,49 @@ const formatBrokenRule = (ruleName: RuleName, failing: ReadonlyArray<FailingVerd
   return [ruleName, ...Array.map(failingForRule, (verdict) => `  ${formatFailingVerdict(verdict)}`)]
 }
 
+const formatFailingVerdict = ({ path, score }: FailingVerdict) =>
+  `${path}: fails (follows the rule: ${score.toFixed(2)})`
+
+export const UNCERTAIN_HEADING = 'Uncertain (still within the margin of the pass threshold after reruns):'
+
+const formatUncertain = (verdicts: ReadonlyArray<Verdict>, rules: ReadonlyArray<RulebookRule>) => {
+  const uncertainRules = Array.flatMap(rules, (rule) => formatUncertainForRule(rule, verdicts))
+  return Array.isReadonlyArrayNonEmpty(uncertainRules) ? [UNCERTAIN_HEADING, ...uncertainRules] : []
+}
+
+const formatUncertainForRule = (rule: RulebookRule, verdicts: ReadonlyArray<Verdict>) => {
+  const verdictsForRule = Array.filter(verdicts, (verdict) => verdict.ruleName === rule.name)
+  const uncertainLines = Array.getSomes(
+    Array.map(verdictsForRule, (verdict) =>
+      Option.map(uncertainJudgment(verdict), (judgment) => `  ${formatUncertainVerdict(verdict.path, judgment)}`),
+    ),
+  )
+  const { name, passThreshold, maybeRerunning } = rule
+  return Option.match(maybeRerunning, {
+    onNone: () => [],
+    onSome: ({ margin }) =>
+      Array.isReadonlyArrayNonEmpty(uncertainLines)
+        ? [formatUncertainRule({ name, passThreshold, margin }), ...uncertainLines]
+        : [],
+  })
+}
+
+export const formatUncertainRule = ({
+  name,
+  passThreshold,
+  margin,
+}: {
+  readonly name: RuleName
+  readonly passThreshold: PassThreshold
+  readonly margin: Margin
+}) => `${name} (pass-threshold ${passThreshold.toFixed(2)}, margin ${margin.toFixed(2)})`
+
+export const formatUncertainVerdict = (path: string, { score, samples, isPass }: Judgment) => {
+  const outcome = isPass ? 'passes' : 'fails'
+  const sampleList = Array.map(samples, (sample) => sample.toFixed(2)).join(', ')
+  return `${path}: ${outcome} (follows the rule: ${score.toFixed(2)}; samples ${sampleList})`
+}
+
 export const RULE_AND_RULEBOOK_CONFLICT_LINE = "rulebook: --rule and --rulebook can't be used together"
 
 export const NO_FILES_GIVEN_LINE = 'rulebook: --rule needs files to check'
@@ -58,8 +118,10 @@ export const NO_FILES_GIVEN_LINE = 'rulebook: --rule needs files to check'
 export const formatNoRulebookFile = (directory: string) =>
   `rulebook: no rulebook.yml in ${directory} or any parent; pass --rule or --rulebook`
 
-export const formatPassThresholdIgnored = (rulebookPath: string) =>
-  `rulebook: warning: --pass-threshold is ignored for Rules in ${rulebookPath}; each sets its own pass-threshold`
+export const formatFlagsIgnored = (flags: ReadonlyArray<string>, rulebookPath: string) => {
+  const verb = flags.length === 1 ? 'is' : 'are'
+  return `rulebook: warning: ${flags.join(', ')} ${verb} ignored for Rules in ${rulebookPath}; each sets its own`
+}
 
 export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
   Match.value(error).pipe(
@@ -74,9 +136,6 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
     ]),
     Match.exhaustive,
   )
-
-const formatFailingVerdict = ({ path, score }: FailingVerdict) =>
-  `${path}: fails (follows the rule: ${score.toFixed(2)})`
 
 export const formatMissingCredentials = ({ keys }: MissingCredentials) =>
   `rulebook: warning: ${keys.join(', ')} not set, so no files were judged; set them in .env (see .env.example)`

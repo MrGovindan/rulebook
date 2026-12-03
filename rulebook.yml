@@ -76,6 +76,8 @@ rules:
 
   - name: Code reads top-down
     pass-threshold: 0.55
+    margin: 0.1
+    reruns: 2
     files: ['src/**/*.ts']
     rule: >-
       Helpers come after the code that uses them. Check each module-level function (a const

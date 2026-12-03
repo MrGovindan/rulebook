@@ -1,4 +1,4 @@
-import { Array, Context, Effect, FileSystem, Option, Ref, Result, Schema } from 'effect'
+import { Array, Number, Context, Effect, FileSystem, Option, Ref, Result, Schema } from 'effect'
 import { Decision, DecisionModel } from 'effect/ai'
 
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
@@ -18,6 +18,14 @@ export const Concurrency = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pi
 export type Concurrency = typeof Concurrency.Type
 
 export const DEFAULT_CONCURRENCY = Concurrency.make(8)
+
+export const Margin = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 0.5 })).pipe(Schema.brand('Margin'))
+export type Margin = typeof Margin.Type
+
+export const Reruns = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand('Reruns'))
+export type Reruns = typeof Reruns.Type
+
+const SCORE_TOLERANCE = 1e-9
 
 export class UnreadableFile extends Schema.TaggedError<UnreadableFile, { readonly brand: unique symbol }>()(
   'UnreadableFile',
@@ -80,20 +88,36 @@ export type ToolError =
   | UnansweredFile
   | NoFilesGiven
 
+export interface Rerunning {
+  readonly margin: Margin
+  readonly reruns: Reruns
+}
+
 export interface RulebookRule {
   readonly name: RuleName
   readonly rule: Rule
   readonly passThreshold: PassThreshold
+  readonly maybeRerunning: Option.Option<Rerunning>
   readonly appliesTo: (path: string) => boolean
 }
+
+const Judgment = Schema.Struct({
+  score: Schema.Finite,
+  samples: Schema.NonEmptyArray(Schema.Finite),
+  isPass: Schema.Boolean,
+  isUncertain: Schema.Boolean,
+})
+export type Judgment = typeof Judgment.Type
 
 export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symbol }>('Verdict')({
   path: Schema.String,
   ruleName: RuleName,
-  judgment: Schema.Option(Schema.Struct({ score: Schema.Finite, isPass: Schema.Boolean })),
+  judgment: Schema.Option(Judgment),
 }) {}
 
 export const failingJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isPass }) => !isPass)
+
+export const uncertainJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isUncertain }) => isUncertain)
 
 export const isFailing = (verdict: Verdict) => Option.isSome(failingJudgment(verdict))
 
@@ -184,9 +208,37 @@ const judgeFiles = (
     )
   })
 
-const judgeFile = (
+const judgeFile = (decisionModel: DecisionModel.DecisionModel, rulebookRule: RulebookRule, file: SourceFile) =>
+  Effect.gen(function* () {
+    const { name, passThreshold, maybeRerunning } = rulebookRule
+    const askJev = askJevHowLikelyTheFileFollows(decisionModel, rulebookRule, file)
+    const firstSample = yield* askJev
+    const rerunSamples = yield* Option.match(maybeRerunning, {
+      onNone: () => Effect.succeed([]),
+      onSome: ({ margin, reruns }) =>
+        isWithinMargin(firstSample, passThreshold, margin)
+          ? Effect.replicateEffect(askJev, reruns)
+          : Effect.succeed([]),
+    })
+    const samples = Array.prepend(rerunSamples, firstSample)
+    const score = Number.sumAll(samples) / samples.length
+    const wasRerun = Array.isReadonlyArrayNonEmpty(rerunSamples)
+    return new Verdict({
+      path: file.path,
+      ruleName: name,
+      judgment: Option.some({
+        score,
+        samples,
+        isPass: isAtOrAbove(score, passThreshold),
+        isUncertain:
+          wasRerun && Option.exists(maybeRerunning, ({ margin }) => isWithinMargin(score, passThreshold, margin)),
+      }),
+    })
+  })
+
+const askJevHowLikelyTheFileFollows = (
   decisionModel: DecisionModel.DecisionModel,
-  { name, rule, passThreshold }: RulebookRule,
+  { rule }: RulebookRule,
   file: SourceFile,
 ) =>
   Effect.gen(function* () {
@@ -198,13 +250,13 @@ const judgeFile = (
             new UnansweredFile({ path: file.path, reason: _tag, description: message }),
         ),
       )
-    const score = response.answers.follows.probability
-    return new Verdict({
-      path: file.path,
-      ruleName: name,
-      judgment: Option.some({ score, isPass: score >= passThreshold }),
-    })
+    return response.answers.follows.probability
   })
+
+const isAtOrAbove = (score: number, passThreshold: PassThreshold) => score + SCORE_TOLERANCE >= passThreshold
+
+const isWithinMargin = (score: number, passThreshold: PassThreshold, margin: Margin) =>
+  Math.abs(score - passThreshold) <= margin + SCORE_TOLERANCE
 
 const followsTheRule = (rule: Rule) =>
   Decision.make({

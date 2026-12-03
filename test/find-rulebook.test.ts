@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { NodeServices } from '@effect/platform-node'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { formatNoRulebookFile, formatPassThresholdIgnored, RULE_AND_RULEBOOK_CONFLICT_LINE } from '../src/report.ts'
+import { formatNoRulebookFile, formatFlagsIgnored, RULE_AND_RULEBOOK_CONFLICT_LINE } from '../src/report.ts'
 import { RULEBOOK_FILE_NAME } from '../src/rulebook-file.ts'
 import { fixture, follows, otherRule, rule, run } from './support.ts'
 
@@ -149,7 +149,7 @@ describe('a run with --pass-threshold next to a Rulebook file', () => {
 
     expect(outcome).toBe('succeeded')
     expect(stdout).toEqual(['1 files follow all 2 rules.'])
-    expect(stderr).toEqual([formatPassThresholdIgnored(rulebookFilePath)])
+    expect(stderr).toEqual([formatFlagsIgnored(['--pass-threshold'], rulebookFilePath)])
   })
 
   test('a walked-up file is named relative to the current directory in the warning', () =>
@@ -158,7 +158,7 @@ describe('a run with --pass-threshold next to a Rulebook file', () => {
         'x.ts': { [otherRule]: 0.9 },
       })
 
-      expect(stderr).toEqual([formatPassThresholdIgnored(`../${RULEBOOK_FILE_NAME}`)])
+      expect(stderr).toEqual([formatFlagsIgnored(['--pass-threshold'], `../${RULEBOOK_FILE_NAME}`)])
     }))
 
   test('--rule uses --pass-threshold, so there is no warning', async () => {

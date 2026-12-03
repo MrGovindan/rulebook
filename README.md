@@ -45,11 +45,13 @@ Rules come from one of three places:
 
 With no files, Rulebook checks the files the Rules select. It needs a Rulebook file for that: `--rule` has no `files` patterns to list from, so `--rule` without files is a tool error. Rulebook lists the files under the Rulebook file's directory that each Rule's `files` patterns select, and skips the paths that directory's `.gitignore` ignores. It reads only that one `.gitignore`. Paths are shown relative to the current directory, as given paths are. When you give files, Rulebook checks those and doesn't list anything.
 
-| Option                 | Default | Meaning                                                                                                           |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `--pass-threshold <n>` | `0.5`   | Pass threshold for the `--rule` Rule, greater than 0 and less than 1. A Rulebook file ignores it, with a warning. |
-| `--concurrency <n>`    | `8`     | How many files are judged at once.                                                                                |
-| `--fail-fast`          | off     | Stop at the first failing file. The Verdicts it hadn't reached are reported as not judged.                        |
+| Option                 | Default | Meaning                                                                                                                                                   |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--pass-threshold <n>` | `0.5`   | Pass threshold for the `--rule` Rule, greater than 0 and less than 1. A Rulebook file ignores it, with a warning.                                         |
+| `--margin <n>`         | none    | Margin for the `--rule` Rule, from 0 to 0.5. Reruns turn on only with `--reruns` too. A Rulebook file ignores it, with a warning.                         |
+| `--reruns <n>`         | none    | How many more times Jev is asked about a file within the margin of the pass threshold, a whole number from 0. A Rulebook file ignores it, with a warning. |
+| `--concurrency <n>`    | `8`     | How many files are judged at once.                                                                                                                        |
+| `--fail-fast`          | off     | Stop at the first failing file. The Verdicts it hadn't reached are reported as not judged.                                                                |
 
 ### Exit codes
 
@@ -67,6 +69,14 @@ Failing files are grouped under the Rule they break, with their Score:
 No switch statements
   src/report.ts: fails (follows the rule: 0.12)
 1 of 5 files break 1 of 3 rules.
+```
+
+When a file's first Score lands within the margin of the Rule's pass threshold (edges included), Rulebook asks Jev `reruns` more times and the mean of the Scores decides pass or fail. Reruns happen only when both a margin and reruns are set for the Rule. A Verdict whose mean is still within the margin is **Uncertain**. Uncertain Verdicts, passing or failing, are listed in a trailing section so you can tune Rules. It never changes the exit code:
+
+```text
+Uncertain (still within the margin of the pass threshold after reruns):
+Code reads top-down (pass-threshold 0.55, margin 0.10)
+  src/jev.ts: passes (follows the rule: 0.57; samples 0.52, 0.60, 0.59)
 ```
 
 Errors and warnings go to stderr, prefixed with `rulebook:`. A bad flag value is the exception: rulebook prints the usage and the parser's error for that flag, and exits `2`.
@@ -88,11 +98,12 @@ rules:
       Outside the program's entry point, code never writes output or ends the process.
 ```
 
-Each entry needs all four keys, and any other key is an error:
+Each entry needs the four keys below, may add the two optional keys after them, and any other key is an error:
 
 - **`name`** is a short, single-line label shown in reports. Each name must be unique.
 - **`rule`** is the Rule itself, in plain English. YAML's `>-` lets it span lines.
 - **`pass-threshold`** is the lowest Score that passes, greater than 0 and less than 1. Write Rules so that a model can judge them confidently, then tune this number against real files.
+- **`margin`** and **`reruns`** are optional and have no default. When both are set, a file whose first Score is within `margin` of the pass threshold is rerun `reruns` more times. `margin` is from 0 to 0.5 and `reruns` is a whole number from 0. With only one of them, the Rule is never rerun.
 - **`files`** is a list of glob patterns, relative to the Rulebook file's directory. A pattern that starts with `!` excludes, and the last pattern a path matches decides. Rulebook ignores files outside the Rulebook file's directory.
 
 You can pass Rulebook more files than its Rules cover: a file is judged only against the Rules whose `files` match it. When the Rulebook file is broken, Rulebook lists every problem before it judges any file.

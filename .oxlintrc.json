@@ -40,6 +40,9 @@
             "package": "effect",
             "name": [
               "AiError",
+              "AiErrorReason",
+              "Utc",
+              "Duration",
               "PlatformError",
               "Exit",
               "Brand",

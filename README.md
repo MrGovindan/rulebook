@@ -79,6 +79,8 @@ When a Rule reruns borderline files, an **Uncertain** section follows; see [Bord
 
 Errors and warnings go to stderr, prefixed with `rulebook:`. A bad flag value is the exception: rulebook prints the usage and the parser's error for that flag, and exits `2`.
 
+When Jev answers that you are rate limited, Rulebook waits and asks again, up to 5 attempts in all for each request (a rerun counts as its own request). It waits as long as Jev asks, or, when Jev doesn't say, backs off from about a second up to a minute. Each wait prints a `rulebook: rate limited by Jev, retrying ...` line on stderr. If the fifth attempt is rate limited too, the run stops with a tool error and caches nothing. Other errors from Jev aren't retried.
+
 ## The Rulebook file
 
 ```yaml

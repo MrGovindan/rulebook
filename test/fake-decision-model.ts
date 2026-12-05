@@ -1,4 +1,4 @@
-import { Array, Effect, Option, Record, Ref, Schema } from 'effect'
+import { Array, DateTime, Duration, Effect, Option, Record, Ref, Schema } from 'effect'
 import { AiError, DecisionModel } from 'effect/ai'
 
 const jevUnavailable = AiError.make({
@@ -13,9 +13,30 @@ const jevRejectsTheKey = AiError.make({
   reason: new AiError.AuthenticationError({ kind: 'InvalidKey' }),
 })
 
+const rateLimited = (maybeRetryAfter: Option.Option<Duration.Duration>) =>
+  AiError.make({
+    module: 'DecisionModel',
+    method: 'decide',
+    reason: new AiError.RateLimitError({ retryAfter: Option.getOrUndefined(maybeRetryAfter) }),
+  })
+
 export const JEV_UNAVAILABLE = 'jev-unavailable'
 export const JEV_REJECTS_THE_KEY = 'jev-rejects-the-key'
-type CannedAnswer = number | ReadonlyArray<number> | typeof JEV_UNAVAILABLE | typeof JEV_REJECTS_THE_KEY
+export const RATE_LIMITED = 'rate-limited'
+
+interface RateLimitedAfter {
+  readonly retryAfter: Duration.Duration
+}
+
+export const rateLimitedAfter = (retryAfter: Duration.Duration): RateLimitedAfter => ({ retryAfter })
+
+type SingleAnswer =
+  | number
+  | typeof JEV_UNAVAILABLE
+  | typeof JEV_REJECTS_THE_KEY
+  | typeof RATE_LIMITED
+  | RateLimitedAfter
+type CannedAnswer = SingleAnswer | ReadonlyArray<SingleAnswer>
 export type CannedAnswers = Readonly<Record<string, Readonly<Record<string, CannedAnswer>>>>
 
 const ContentState = Schema.Struct({ content: Schema.String })
@@ -84,14 +105,22 @@ const answerFromCannedAnswers = (
     if (answer === JEV_REJECTS_THE_KEY) {
       return yield* jevRejectsTheKey
     }
+    if (answer === RATE_LIMITED) {
+      return yield* rateLimited(Option.none())
+    }
+    if (typeof answer === 'object') {
+      return yield* rateLimited(Option.some(answer.retryAfter))
+    }
     return {
       answers: { follows: { _tag: 'Probability' as const, probability: answer } },
       usage: { inputTokens: undefined, outputTokens: undefined },
     }
   })
 
+const isSequence = (answer: CannedAnswer): answer is ReadonlyArray<SingleAnswer> => Array.isArray(answer)
+
 const pickAnswer = (answer: CannedAnswer, callIndex: number, pair: string) => {
-  if (typeof answer === 'string' || typeof answer === 'number') {
+  if (!isSequence(answer)) {
     return Effect.succeed(answer)
   }
   return Option.match(Array.get(answer, callIndex), {
@@ -104,6 +133,7 @@ export const makeFakeDecisionModel = (cannedAnswers: CannedAnswers) =>
   Effect.gen(function* () {
     const pathsByContent = yield* readPathsByContent(cannedAnswers)
     const modelCalls = yield* Ref.make(0)
+    const callTimes = yield* Ref.make<ReadonlyArray<DateTime.Utc>>([])
     const callCounts = yield* Ref.make<Readonly<Record<string, number>>>({})
     const nextCallIndex = (pair: string) =>
       Ref.modify(callCounts, (counts) => {
@@ -115,9 +145,16 @@ export const makeFakeDecisionModel = (cannedAnswers: CannedAnswers) =>
       decide: ({ state, decisions }: { readonly state: unknown; readonly decisions: unknown }) =>
         Effect.gen(function* () {
           yield* Ref.update(modelCalls, (count) => count + 1)
+          const now = yield* DateTime.now
+          yield* Ref.update(callTimes, Array.append(now))
           yield* callsInFlight.start
           return yield* answerFromCannedAnswers(cannedAnswers, pathsByContent, nextCallIndex, { state, decisions })
         }).pipe(Effect.ensuring(callsInFlight.finish)),
     })
-    return { decisionModel, modelCalls: Ref.get(modelCalls), maxCallsInFlight: callsInFlight.max }
+    return {
+      decisionModel,
+      modelCalls: Ref.get(modelCalls),
+      callTimes: Ref.get(callTimes),
+      maxCallsInFlight: callsInFlight.max,
+    }
   })

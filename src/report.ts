@@ -1,10 +1,11 @@
-import { Array, Match, Option } from 'effect'
-import { failingJudgment, uncertainJudgment } from './rulebook.ts'
+import { Array, Duration, Match, Option } from 'effect'
+import { failingJudgment, RATE_LIMIT_MAX_ATTEMPTS, uncertainJudgment } from './rulebook.ts'
 import type {
   Judgment,
   Margin,
   MissingCredentials,
   PassThreshold,
+  RateLimited,
   RuleName,
   RulebookRule,
   ToolError,
@@ -148,3 +149,6 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
 
 export const formatMissingCredentials = ({ keys }: MissingCredentials) =>
   `rulebook: warning: ${keys.join(', ')} not set, so no files were judged; set them in .env (see .env.example)`
+
+export const formatRateLimited = ({ path, wait, attempt }: RateLimited) =>
+  `rulebook: rate limited by Jev, retrying ${path} in ${Duration.format(wait)} (attempt ${attempt}/${RATE_LIMIT_MAX_ATTEMPTS})`

@@ -1,6 +1,12 @@
 import { Array, Console, Effect, Option, Path } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
-import { formatMissingCredentials, formatFlagsIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
+import {
+  formatMissingCredentials,
+  formatFlagsIgnored,
+  formatRateLimited,
+  formatToolErrorLines,
+  formatVerdicts,
+} from './report.ts'
 import { DEFAULT_CACHE_DIRECTORY_NAME } from './verdict-cache.ts'
 import { readRules } from './rulebook-file.ts'
 import type { RuleSource } from './rulebook-file.ts'
@@ -64,10 +70,17 @@ const readRulesAndCheckFiles = (
     yield* warnIfFlagsIgnored(ruleSource, maybeRulebookFilePath)
     const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
     const directory = yield* findCacheDirectory(maybeCacheDirectory, maybeRulebookFilePath)
-    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast, {
-      directory,
-      isReadSkipped: isCacheReadSkipped,
-    })
+    const verdicts = yield* checkFiles(
+      paths,
+      rules,
+      concurrency,
+      isFailFast,
+      {
+        directory,
+        isReadSkipped: isCacheReadSkipped,
+      },
+      (rateLimited) => Console.error(formatRateLimited(rateLimited)),
+    )
     return { verdicts, rules, fileCount: paths.length }
   })
 

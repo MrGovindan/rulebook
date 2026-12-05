@@ -1,4 +1,4 @@
-import { Context, Option, Result, Schema } from 'effect'
+import { Context, Duration, Option, Result, Schema } from 'effect'
 import type { DecisionModel } from 'effect/ai'
 import { BrokenVerdictCache, Samples } from './verdict-cache.ts'
 
@@ -61,6 +61,14 @@ export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonl
     description: Schema.String,
   },
 ) {}
+
+export const RATE_LIMIT_MAX_ATTEMPTS = 5
+
+export interface RateLimited {
+  readonly path: string
+  readonly wait: Duration.Duration
+  readonly attempt: number
+}
 
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>()('RuleBroken', {}) {}
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { formatNoRuleApplies, formatNotJudged } from '../src/report.ts'
+import { PATTERN_OUTSIDE_DIRECTORY } from '../src/rulebook-file.ts'
 import { alsoFollows, breaks, fixture, follows, otherRule, otherRuleName, rule, ruleName, run } from './support.ts'
 
 const rulebookFlags = (name: string) => ['--rulebook', fixture(name)]
@@ -10,6 +11,15 @@ const schemaProblems: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = 
   ['broken-files-not-a-list.yml', ['at ["rules"][0]["files"]: Expected array, got "*.ts"']],
   ['broken-files-empty.yml', ['at ["rules"][0]["files"]: Expected a value with a length of at least 1, got []']],
   ['broken-files-missing.yml', ['at ["rules"][0]["files"]: Missing key']],
+  [
+    'broken-files-outside.yml',
+    [
+      `at ["rules"][0]["files"][1]: ${PATTERN_OUTSIDE_DIRECTORY}`,
+      `at ["rules"][0]["files"][2]: ${PATTERN_OUTSIDE_DIRECTORY}`,
+      `at ["rules"][0]["files"][3]: ${PATTERN_OUTSIDE_DIRECTORY}`,
+      `at ["rules"][0]["files"][4]: ${PATTERN_OUTSIDE_DIRECTORY}`,
+    ],
+  ],
   ['broken-name-missing.yml', ['at ["rules"][0]["name"]: Missing key']],
   ['broken-pass-threshold-missing.yml', ['at ["rules"][0]["pass-threshold"]: Missing key']],
   [

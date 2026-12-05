@@ -16,13 +16,20 @@ import {
 } from './rulebook.ts'
 import type { Rerunning, RulebookRule } from './rulebook.ts'
 
+export const PATTERN_OUTSIDE_DIRECTORY =
+  'A pattern must be relative to the Rulebook file\'s directory, without ".." segments or an escaped "/"'
+
+const isRelativePattern = Schema.makeFilter((pattern: string) =>
+  Option.isSome(Option.liftThrowable(PathFilter.select)([pattern])) ? undefined : PATTERN_OUTSIDE_DIRECTORY,
+)
+
 const RulebookFileRule = Schema.Struct({
   name: RuleName.check(Schema.isPattern(/^[^\r\n]*$/u)),
   rule: Rule,
   'pass-threshold': PassThreshold,
   margin: Schema.OptionFromOptionalKey(Margin),
   reruns: Schema.OptionFromOptionalKey(Reruns),
-  files: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+  files: Schema.Array(Schema.String.check(isRelativePattern)).check(Schema.isMinLength(1)),
 })
 
 const hasUniqueNames = Schema.makeFilter((rules: ReadonlyArray<{ readonly name: RuleName }>) =>

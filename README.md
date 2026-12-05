@@ -98,7 +98,7 @@ Each entry needs the four keys below, may add the two optional keys after them, 
 - **`rule`** is the Rule itself, in plain English. YAML's `>-` lets it span lines.
 - **`pass-threshold`** is the lowest Score that passes, greater than 0 and less than 1. Write Rules so that a model can judge them confidently, then tune this number against real files.
 - **`margin`** and **`reruns`** are optional, have no default, and work only together. `margin` is from 0 to 0.5 and `reruns` is a whole number from 0. See [Borderline Scores](#borderline-scores).
-- **`files`** is a list of glob patterns, relative to the Rulebook file's directory. A pattern that starts with `!` excludes, and the last pattern a path matches decides. Rulebook ignores files outside the Rulebook file's directory.
+- **`files`** is a list of glob patterns, relative to the Rulebook file's directory. A pattern that starts with `!` excludes, and the last pattern a path matches decides. Rulebook ignores files outside the Rulebook file's directory, and a pattern that starts with `/`, has a `..` segment or has an escaped `/` makes the Rulebook file broken.
 
 You can pass Rulebook more files than its Rules cover: a file is judged only against the Rules whose `files` match it. When the Rulebook file is broken, Rulebook lists every problem before it judges any file.
 

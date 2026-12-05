@@ -43,10 +43,10 @@ describe('a run with no files and a Rulebook file', () => {
     withTree(
       {
         [RULEBOOK_FILE_NAME]: rulebookText({ name: ruleName, rule, files: "['src/**/*.ts']" }),
-        'src/a.ts': '',
-        'src/nested/b.ts': '',
-        'src/notes.md': '',
-        'other/c.ts': '',
+        'src/a.ts': "export const file = 'src/a.ts'",
+        'src/nested/b.ts': "export const file = 'src/nested/b.ts'",
+        'src/notes.md': "export const file = 'src/notes.md'",
+        'other/c.ts': "export const file = 'other/c.ts'",
       },
       async (root) => {
         process.chdir(root)
@@ -67,8 +67,8 @@ describe('a run with no files and a Rulebook file', () => {
     withTree(
       {
         [RULEBOOK_FILE_NAME]: rulebookText({ name: ruleName, rule, files: "['**/*.ts']" }),
-        'a.ts': '',
-        'sub/x.ts': '',
+        'a.ts': "export const file = 'a.ts'",
+        'sub/x.ts': "export const file = 'sub/x.ts'",
       },
       async (root) => {
         process.chdir(join(root, 'sub'))
@@ -90,8 +90,8 @@ describe('a run with no files and a .gitignore', () => {
       {
         [RULEBOOK_FILE_NAME]: rulebookText({ name: ruleName, rule, files: "['**/*.ts']" }),
         '.gitignore': 'generated/\n',
-        'a.ts': '',
-        'generated/b.ts': '',
+        'a.ts': "export const file = 'a.ts'",
+        'generated/b.ts': "export const file = 'generated/b.ts'",
       },
       async (root) => {
         process.chdir(root)
@@ -111,8 +111,8 @@ describe('a run with no files and several Rules', () => {
           { name: ruleName, rule, files: "['*.ts', '!b.ts']" },
           { name: 'Doc comments', rule: otherRule, files: "['b.ts']" },
         ),
-        'a.ts': '',
-        'b.ts': '',
+        'a.ts': "export const file = 'a.ts'",
+        'b.ts': "export const file = 'b.ts'",
       },
       async (root) => {
         process.chdir(root)
@@ -137,8 +137,8 @@ describe('a run with no files and --rulebook', () => {
     withTree(
       {
         'config/rulebook.yml': rulebookText({ name: ruleName, rule, files: "['*.ts']" }),
-        'config/a.ts': '',
-        'b.ts': '',
+        'config/a.ts': "export const file = 'config/a.ts'",
+        'b.ts': "export const file = 'b.ts'",
       },
       async (root) => {
         process.chdir(root)
@@ -154,7 +154,7 @@ describe('a run with no files where nothing is selected', () => {
     withTree(
       {
         [RULEBOOK_FILE_NAME]: rulebookText({ name: ruleName, rule, files: "['src/**/*.ts']" }),
-        'other/c.ts': '',
+        'other/c.ts': "export const file = 'other/c.ts'",
       },
       async (root) => {
         process.chdir(root)

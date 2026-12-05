@@ -1,5 +1,6 @@
-import { Array, Number, Context, Effect, FileSystem, Option, Ref, Result, Schema } from 'effect'
-import { Decision, DecisionModel } from 'effect/ai'
+import { Context, Option, Result, Schema } from 'effect'
+import type { DecisionModel } from 'effect/ai'
+import { BrokenVerdictCache, Samples } from './verdict-cache.ts'
 
 export const Rule = Schema.String.check(Schema.isPattern(/\S/u)).pipe(Schema.brand('Rule'))
 export type Rule = typeof Rule.Type
@@ -24,8 +25,6 @@ export type Margin = typeof Margin.Type
 
 export const Reruns = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand('Reruns'))
 export type Reruns = typeof Reruns.Type
-
-const SCORE_TOLERANCE = 1e-9
 
 export class UnreadableFile extends Schema.TaggedError<UnreadableFile, { readonly brand: unique symbol }>()(
   'UnreadableFile',
@@ -75,9 +74,14 @@ export class MissingCredentials extends Schema.TaggedError<MissingCredentials, {
   { keys: Schema.Array(Schema.String) },
 ) {}
 
+export interface NamedDecisionModel {
+  readonly decisionModel: DecisionModel.DecisionModel
+  readonly modelName: string
+}
+
 export class DecisionModelAccess extends Context.Service<
   DecisionModelAccess,
-  Result.Result<DecisionModel.DecisionModel, MissingCredentials>
+  Result.Result<NamedDecisionModel, MissingCredentials>
 >()('DecisionModelAccess') {}
 
 export type ToolError =
@@ -87,6 +91,7 @@ export type ToolError =
   | RuleAndRulebookConflict
   | UnansweredFile
   | NoFilesGiven
+  | BrokenVerdictCache
 
 export interface Rerunning {
   readonly margin: Margin
@@ -103,7 +108,7 @@ export interface RulebookRule {
 
 const Judgment = Schema.Struct({
   score: Schema.Finite,
-  samples: Schema.NonEmptyArray(Schema.Finite),
+  samples: Samples,
   isPass: Schema.Boolean,
   isUncertain: Schema.Boolean,
 })
@@ -113,6 +118,7 @@ export class Verdict extends Schema.Class<Verdict, { readonly brand: unique symb
   path: Schema.String,
   ruleName: RuleName,
   judgment: Schema.Option(Judgment),
+  isReusedFromCache: Schema.Boolean,
 }) {}
 
 export const failingJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isPass }) => !isPass)
@@ -120,151 +126,3 @@ export const failingJudgment = (verdict: Verdict) => Option.filter(verdict.judgm
 export const uncertainJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isUncertain }) => isUncertain)
 
 export const isFailing = (verdict: Verdict) => Option.isSome(failingJudgment(verdict))
-
-class FailedFast extends Schema.TaggedError<FailedFast, { readonly brand: unique symbol }>()('FailedFast', {}) {}
-
-interface Pair {
-  readonly rule: RulebookRule
-  readonly file: SourceFile
-}
-
-interface SourceFile {
-  readonly path: string
-  readonly content: string
-}
-
-export const checkFiles = (
-  paths: ReadonlyArray<string>,
-  rules: ReadonlyArray<RulebookRule>,
-  concurrency: Concurrency,
-  isFailFast: boolean,
-) =>
-  Effect.gen(function* () {
-    const pathsSomeRuleAppliesTo = Array.filter(paths, (path) => Array.some(rules, (rule) => rule.appliesTo(path)))
-    const files = yield* readFiles(pathsSomeRuleAppliesTo)
-    if (Array.isReadonlyArrayEmpty(files)) {
-      return []
-    }
-    const decisionModel = yield* Effect.fromResult(yield* DecisionModelAccess)
-    return yield* judgeFiles(decisionModel, rules, files, concurrency, isFailFast)
-  })
-
-const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
-
-const readFile = (path: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem
-    const content = yield* fileSystem
-      .readFileString(path)
-      .pipe(
-        Effect.mapError(
-          ({ reason: { _tag, description } }) =>
-            new UnreadableFile({ path, reason: _tag, description: description ?? 'could not read the file' }),
-        ),
-      )
-    return { path, content }
-  })
-
-const judgeFiles = (
-  decisionModel: DecisionModel.DecisionModel,
-  rules: ReadonlyArray<RulebookRule>,
-  files: ReadonlyArray<SourceFile>,
-  concurrency: Concurrency,
-  isFailFast: boolean,
-) =>
-  Effect.gen(function* () {
-    const completed = yield* Ref.make<ReadonlyArray<Verdict>>([])
-    const pairs = Array.flatMap(rules, (rule) => {
-      const filesTheRuleAppliesTo = Array.filter(files, (file) => rule.appliesTo(file.path))
-      return Array.map(filesTheRuleAppliesTo, (file) => ({ rule, file }))
-    })
-    const judgments = Array.map(pairs, ({ rule, file }: Pair) =>
-      judgeFile(decisionModel, rule, file).pipe(
-        Effect.tap((verdict) => Ref.update(completed, Array.append(verdict))),
-        Effect.filterOrFail(
-          (verdict) => {
-            const shouldStop = isFailing(verdict) && isFailFast
-            return !shouldStop
-          },
-          () => new FailedFast(),
-        ),
-      ),
-    )
-    return yield* Effect.all(judgments, { concurrency }).pipe(
-      Effect.catchTag('FailedFast', () =>
-        Ref.get(completed).pipe(
-          Effect.map((done) =>
-            Array.map(pairs, ({ rule, file }: Pair) =>
-              Array.findFirst(done, (verdict) => {
-                const isVerdictForPair = verdict.ruleName === rule.name && verdict.path === file.path
-                return isVerdictForPair
-              }).pipe(
-                Option.getOrElse(() => new Verdict({ path: file.path, ruleName: rule.name, judgment: Option.none() })),
-              ),
-            ),
-          ),
-        ),
-      ),
-    )
-  })
-
-const judgeFile = (decisionModel: DecisionModel.DecisionModel, rulebookRule: RulebookRule, file: SourceFile) =>
-  Effect.gen(function* () {
-    const { name, passThreshold, maybeRerunning } = rulebookRule
-    const askJev = askJevHowLikelyTheFileFollows(decisionModel, rulebookRule, file)
-    const firstSample = yield* askJev
-    const rerunSamples = yield* Option.match(maybeRerunning, {
-      onNone: () => Effect.succeed([]),
-      onSome: ({ margin, reruns }) =>
-        isWithinMargin(firstSample, passThreshold, margin)
-          ? Effect.replicateEffect(askJev, reruns)
-          : Effect.succeed([]),
-    })
-    const samples = Array.prepend(rerunSamples, firstSample)
-    const score = Number.sumAll(samples) / samples.length
-    const wasRerun = Array.isReadonlyArrayNonEmpty(rerunSamples)
-    return new Verdict({
-      path: file.path,
-      ruleName: name,
-      judgment: Option.some({
-        score,
-        samples,
-        isPass: isAtOrAbove(score, passThreshold),
-        isUncertain:
-          wasRerun && Option.exists(maybeRerunning, ({ margin }) => isWithinMargin(score, passThreshold, margin)),
-      }),
-    })
-  })
-
-const askJevHowLikelyTheFileFollows = (
-  decisionModel: DecisionModel.DecisionModel,
-  { rule }: RulebookRule,
-  file: SourceFile,
-) =>
-  Effect.gen(function* () {
-    const response = yield* decisionModel
-      .decide(followsTheRule(rule), { input: file })
-      .pipe(
-        Effect.mapError(
-          ({ reason: { _tag, message } }) =>
-            new UnansweredFile({ path: file.path, reason: _tag, description: message }),
-        ),
-      )
-    return response.answers.follows.probability
-  })
-
-const isAtOrAbove = (score: number, passThreshold: PassThreshold) => score + SCORE_TOLERANCE >= passThreshold
-
-const isWithinMargin = (score: number, passThreshold: PassThreshold, margin: Margin) =>
-  Math.abs(score - passThreshold) <= margin + SCORE_TOLERANCE
-
-const followsTheRule = (rule: Rule) =>
-  Decision.make({
-    input: Schema.Struct({ path: Schema.String, content: Schema.String }),
-    decisions: {
-      follows: Decision.probability({
-        instructions: rule,
-        criteria: { true: 'The file follows the rule.', false: 'The file breaks the rule.' },
-      }),
-    },
-  })

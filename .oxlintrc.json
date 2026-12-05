@@ -28,6 +28,7 @@
               "RuleAndRulebookConflict",
               "NoFilesGiven",
               "UnansweredFile",
+              "BrokenVerdictCache",
               "MissingCredentials",
               "RuleBroken",
               "FailedFast",

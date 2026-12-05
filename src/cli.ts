@@ -1,10 +1,11 @@
-import { Array, Console, Effect, Option } from 'effect'
+import { Array, Console, Effect, Option, Path } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import { formatMissingCredentials, formatFlagsIgnored, formatToolErrorLines, formatVerdicts } from './report.ts'
+import { DEFAULT_CACHE_DIRECTORY_NAME } from './verdict-cache.ts'
 import { readRules } from './rulebook-file.ts'
 import type { RuleSource } from './rulebook-file.ts'
+import { checkFiles } from './check-files.ts'
 import {
-  checkFiles,
   Concurrency,
   DEFAULT_CONCURRENCY,
   isFailing,
@@ -27,10 +28,19 @@ export const rulebook = Command.make(
     maybeMargin: Flag.Finite('margin').pipe(Flag.withSchema(Margin), Flag.optional),
     maybeReruns: Flag.Int('reruns').pipe(Flag.withSchema(Reruns), Flag.optional),
     isFailFast: Flag.Boolean('fail-fast').pipe(Flag.withDefault(false)),
+    maybeCacheDirectory: Flag.String('cache-dir').pipe(Flag.optional),
+    isCacheReadSkipped: Flag.Boolean('no-cache').pipe(Flag.withDefault(false)),
   },
-  ({ files, concurrency, isFailFast, ...ruleSource }) =>
+  ({ files, concurrency, isFailFast, maybeCacheDirectory, isCacheReadSkipped, ...ruleSource }) =>
     Effect.gen(function* () {
-      const maybeCheckedFiles = yield* readRulesAndCheckFiles(files, ruleSource, concurrency, isFailFast).pipe(
+      const maybeCheckedFiles = yield* readRulesAndCheckFiles(
+        files,
+        ruleSource,
+        concurrency,
+        isFailFast,
+        maybeCacheDirectory,
+        isCacheReadSkipped,
+      ).pipe(
         Effect.asSome,
         Effect.catchTag('MissingCredentials', (missingCredentials) =>
           warnMissingCredentials(missingCredentials).pipe(Effect.as(Option.none())),
@@ -46,13 +56,29 @@ const readRulesAndCheckFiles = (
   ruleSource: RuleSource,
   concurrency: Concurrency,
   isFailFast: boolean,
+  maybeCacheDirectory: Option.Option<string>,
+  isCacheReadSkipped: boolean,
 ) =>
   Effect.gen(function* () {
     const { rules, maybeRulebookFilePath, listFilesTheRulesSelect } = yield* readRules(ruleSource)
     yield* warnIfFlagsIgnored(ruleSource, maybeRulebookFilePath)
     const paths = Array.isReadonlyArrayEmpty(files) ? yield* listFilesTheRulesSelect : Array.dedupe(files)
-    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast)
+    const directory = yield* findCacheDirectory(maybeCacheDirectory, maybeRulebookFilePath)
+    const verdicts = yield* checkFiles(paths, rules, concurrency, isFailFast, {
+      directory,
+      isReadSkipped: isCacheReadSkipped,
+    })
     return { verdicts, rules, fileCount: paths.length }
+  })
+
+const findCacheDirectory = (maybeGivenDirectory: Option.Option<string>, maybeRulebookFilePath: Option.Option<string>) =>
+  Effect.gen(function* () {
+    if (Option.isSome(maybeGivenDirectory)) {
+      return maybeGivenDirectory.value
+    }
+    const path = yield* Path.Path
+    const baseDirectory = Option.match(maybeRulebookFilePath, { onNone: () => '.', onSome: path.dirname })
+    return path.join(baseDirectory, DEFAULT_CACHE_DIRECTORY_NAME)
   })
 
 const warnIfFlagsIgnored = (

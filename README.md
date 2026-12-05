@@ -13,7 +13,7 @@ The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## Install
 
-Rulebook needs Node 20 or later. Install it as a dev dependency of the repo it checks:
+Rulebook needs Node 22.13 or later. Install it as a dev dependency of the repo it checks:
 
 ```sh
 npm install --save-dev @constrained/rulebook
@@ -45,13 +45,15 @@ Rules come from one of three places:
 
 With no files, Rulebook checks the files the Rules select. It needs a Rulebook file for that: `--rule` has no `files` patterns to list from, so `--rule` without files is a tool error. Rulebook lists the files under the Rulebook file's directory that each Rule's `files` patterns select, and skips the paths that directory's `.gitignore` ignores. It reads only that one `.gitignore`. Paths are shown relative to the current directory, as given paths are. When you give files, Rulebook checks those and doesn't list anything.
 
-| Option                 | Default | Meaning                                                                                                                                                                                               |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--pass-threshold <n>` | `0.5`   | Pass threshold for the `--rule` Rule, greater than 0 and less than 1. A Rulebook file ignores it, with a warning.                                                                                     |
-| `--margin <n>`         | none    | How close to the pass threshold a Score must be to rerun the `--rule` Rule, from 0 to 0.5. Needs `--reruns`. A Rulebook file ignores it, with a warning. See [Borderline Scores](#borderline-scores). |
-| `--reruns <n>`         | none    | How many more times to ask Jev about a file within the margin, a whole number from 0. Needs `--margin`. A Rulebook file ignores it, with a warning.                                                   |
-| `--concurrency <n>`    | `8`     | How many files are judged at once.                                                                                                                                                                    |
-| `--fail-fast`          | off     | Stop at the first failing file. The Verdicts it hadn't reached are reported as not judged.                                                                                                            |
+| Option                 | Default     | Meaning                                                                                                                                                                                               |
+| ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--pass-threshold <n>` | `0.5`       | Pass threshold for the `--rule` Rule, greater than 0 and less than 1. A Rulebook file ignores it, with a warning.                                                                                     |
+| `--margin <n>`         | none        | How close to the pass threshold a Score must be to rerun the `--rule` Rule, from 0 to 0.5. Needs `--reruns`. A Rulebook file ignores it, with a warning. See [Borderline Scores](#borderline-scores). |
+| `--reruns <n>`         | none        | How many more times to ask Jev about a file within the margin, a whole number from 0. Needs `--margin`. A Rulebook file ignores it, with a warning.                                                   |
+| `--concurrency <n>`    | `8`         | How many files are judged at once.                                                                                                                                                                    |
+| `--fail-fast`          | off         | Stop at the first failing file. The Verdicts it hadn't reached are reported as not judged.                                                                                                            |
+| `--cache-dir <dir>`    | `.rulebook` | Where to keep the Verdict cache. By default it goes next to the Rulebook file, or in the current directory for a `--rule` run. See [Verdict cache](#verdict-cache).                                   |
+| `--no-cache`           | off         | Ask Jev about every file even when the Verdict cache has its Scores, and store the new Scores in the cache.                                                                                           |
 
 ### Exit codes
 
@@ -59,7 +61,7 @@ With no files, Rulebook checks the files the Rules select. It needs a Rulebook f
 | ---- | ----------------------------------------------------------------------------------------------------------------- |
 | `0`  | Every file passes every Rule that applies to it, no Rule applies to any file, or the Jev credentials are missing. |
 | `1`  | At least one file breaks a Rule.                                                                                  |
-| `2`  | Tool error: a broken Rulebook file, an unreadable file or a request Jev didn't answer.                            |
+| `2`  | Tool error: a broken Rulebook file, an unreadable file, a request Jev didn't answer or a broken Verdict cache.    |
 
 ### Output
 
@@ -70,6 +72,8 @@ No switch statements
   src/report.ts: fails (follows the rule: 0.12)
 1 of 5 files break 1 of 3 rules.
 ```
+
+When some Verdicts came from the [Verdict cache](#verdict-cache), a line such as `12 of 40 Verdicts reused from cache.` follows the summary.
 
 When a Rule reruns borderline files, an **Uncertain** section follows; see [Borderline Scores](#borderline-scores).
 
@@ -138,12 +142,22 @@ Code reads top-down (pass-threshold 0.55, margin 0.10)
 
 The section is information only: an Uncertain file still passes or fails on its mean, and the exit code doesn't change. Use it to tune. A file that keeps showing up there is one the model can't judge confidently against this Rule. Reword the Rule so it's clearer, or move the pass threshold if the file is truly fine (or truly not). More reruns make the mean steadier but cost a call each.
 
+## Verdict cache
+
+Rulebook remembers the Scores Jev gave, so a run over files it has already judged makes no calls. Each entry is keyed on the file's contents, the Rule's text and the model (`RULEBOOK_JEV_MODEL`). The path isn't part of the key: Jev is shown only the contents, so a renamed or moved file reuses its Scores. Editing the file, rewording the Rule or changing the model makes Rulebook ask Jev again.
+
+Pass or fail is decided again on every run, so changing a Rule's `pass-threshold` reuses the cached Scores. When a cached file has a single Score that now falls within a Rule's `margin`, Rulebook judges it again, with its reruns, and replaces the entry. A request Jev didn't answer is never cached.
+
+The cache is `.rulebook/cache.sqlite`, next to the Rulebook file, or in the current directory for a `--rule` run. `--cache-dir <dir>` keeps it in `<dir>` instead, which lets several repos share one cache or a CI job save and restore it. Add `.rulebook/` to your `.gitignore`: Rulebook doesn't do it for you, and a committed cache would let anyone make a file pass by editing it.
+
+Entries never expire. To clear the cache, delete `.rulebook/`. To re-judge files once without clearing it, pass `--no-cache`, which asks Jev again and stores the new Scores. If the cache can't be opened, read or written, Rulebook stops with a tool error rather than run without it.
+
 ## As a pre-commit check
 
-Pass the staged files. Rulebook skips the ones no Rule applies to:
+Pass the staged files. Rulebook skips the ones no Rule applies to, and a file that was only renamed costs no call because its Scores are in the [Verdict cache](#verdict-cache):
 
 ```sh
-npx rulebook $(git diff --cached --name-only --diff-filter=ACM)
+npx rulebook $(git diff --cached --name-only --diff-filter=ACMR)
 ```
 
 The exit code fails the commit when a file breaks a Rule or Rulebook can't finish. If a Rule fails commits at random on files that score near its pass threshold, give it a `margin` and `reruns` (see [Borderline Scores](#borderline-scores)).

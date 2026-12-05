@@ -39,3 +39,7 @@ _Avoid_: Flaky, borderline
 **Fail fast**:
 A run that stops judging at the first failing **Verdict**; the **Verdicts** it had not reached are **not judged**.
 _Avoid_: Bail, early exit
+
+**Verdict cache**:
+The Scores Rulebook keeps from earlier runs, one entry per file's contents, **Rule** text and model, so that a file that is unchanged or only renamed isn't sent to the model again. Pass or fail is decided again on every run, from the current **Pass threshold**.
+_Avoid_: Cache (alone), memo, history

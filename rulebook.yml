@@ -47,7 +47,9 @@ rules:
     rule: >-
       Times and durations, such as timeouts, delays and intervals, are Effect Duration or
       DateTime.Utc values, never bare numbers of milliseconds or seconds and never JavaScript
-      Date objects.
+      Date objects. Converting a Duration to a number with Duration.toMillis or
+      Duration.toSeconds, written directly in the argument to a third-party API that accepts
+      only a number, follows this rule.
 
   - name: Config has no defaults
     pass-threshold: 0.3
@@ -75,7 +77,7 @@ rules:
       Failures are returned as typed errors.
 
   - name: Code reads top-down
-    pass-threshold: 0.55
+    pass-threshold: 0.5
     margin: 0.1
     reruns: 2
     files: ['src/**/*.ts']

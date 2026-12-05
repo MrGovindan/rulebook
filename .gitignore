@@ -1,4 +1,5 @@
 .env
+.rulebook/
 node_modules/
 dist/
 .claude/worktrees/

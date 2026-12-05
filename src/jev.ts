@@ -34,7 +34,12 @@ const JevCredentials = Config.all({
 })
 
 const connectToJev = (credentials: JevCredentials) =>
-  Layer.effect(DecisionModelAccess, Effect.map(Effect.service(DecisionModel.DecisionModel), Result.succeed)).pipe(
+  Layer.effect(
+    DecisionModelAccess,
+    Effect.map(Effect.service(DecisionModel.DecisionModel), (decisionModel) =>
+      Result.succeed({ decisionModel, modelName: credentials.RULEBOOK_JEV_MODEL }),
+    ),
+  ).pipe(
     Layer.provide(TypeSafeDecisionModel.model(credentials.RULEBOOK_JEV_MODEL)),
     Layer.provide(
       TypeSafeClient.layer({

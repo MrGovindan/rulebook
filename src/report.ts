@@ -25,7 +25,7 @@ export const formatVerdicts = (
   if (Array.isReadonlyArrayEmpty(verdicts)) {
     return [formatNoRuleApplies(fileCount)]
   }
-  return [...formatOutcome(verdicts), ...formatUncertain(verdicts, rules)]
+  return [...formatOutcome(verdicts), ...formatReusedFromCache(verdicts), ...formatUncertain(verdicts, rules)]
 }
 
 const formatOutcome = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<string> => {
@@ -50,6 +50,14 @@ const formatOutcome = (verdicts: ReadonlyArray<Verdict>): ReadonlyArray<string> 
     ...notJudgedLines,
   ]
 }
+
+const formatReusedFromCache = (verdicts: ReadonlyArray<Verdict>) => {
+  const judged = Array.filter(verdicts, (verdict) => Option.isSome(verdict.judgment))
+  const reused = Array.filter(judged, (verdict) => verdict.isReusedFromCache)
+  return Array.isReadonlyArrayNonEmpty(reused) ? [formatReused(reused.length, judged.length)] : []
+}
+
+export const formatReused = (reused: number, judged: number) => `${reused} of ${judged} Verdicts reused from cache.`
 
 export const formatNoRuleApplies = (fileCount: number) => `No rule applies to any of the ${fileCount} files.`
 
@@ -134,6 +142,7 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
     Match.tag('UnreadableFile', 'UnansweredFile', ({ path, reason, description }) => [
       `rulebook: ${path}: ${reason}: ${description}`,
     ]),
+    Match.tag('BrokenVerdictCache', ({ path, description }) => [`rulebook: ${path}: ${description}`]),
     Match.exhaustive,
   )
 

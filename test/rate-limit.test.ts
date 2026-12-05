@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Array, DateTime, Duration } from 'effect'
-import { RATE_LIMIT_LONGEST_BACKOFF } from '../src/check-files.ts'
+import { RATE_LIMIT_LONGEST_BACKOFF } from '../src/ask-jev.ts'
 import { formatRateLimited } from '../src/report.ts'
 import { RATE_LIMIT_MAX_ATTEMPTS } from '../src/rulebook.ts'
 import {

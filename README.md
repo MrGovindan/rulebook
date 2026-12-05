@@ -156,6 +156,35 @@ The cache is `.rulebook/cache.sqlite`, next to the Rulebook file, or in the curr
 
 Entries never expire. To clear the cache, delete `.rulebook/`. To re-judge files once without clearing it, pass `--no-cache`, which asks Jev again and stores the new Scores. If the cache can't be opened, read or written, Rulebook stops with a tool error rather than run without it.
 
+## Comparing wordings of a Rule
+
+Rewording a Rule can move many files across its pass threshold. `rulebook compare` shows how: it asks Jev about each file under two or more wordings and prints each file's Score under each one, side by side, so you can get a feel for the wordings before you set a pass threshold.
+
+```sh
+rulebook compare --only "<rule name>" --rule "<another wording>" [--rule "<a third wording>"...] [files...] [--rulebook <path>] [--concurrency <n>]
+rulebook compare --rule "<wording>" --rule "<another wording>" [--rule "<a third wording>"...] <files...> [--concurrency <n>]
+```
+
+- With `--only`, Rule 1 is the entry of that name in the Rulebook file, found as in a check run: `--rulebook <path>`, or the nearest `rulebook.yml`. Each `--rule` is a further Rule, numbered 2, 3 and so on, and at least one is needed. With no files, `compare` uses the files the entry's `files` select. With files, it keeps only those the entry selects. An unknown name is the same tool error as in a check run.
+- Without `--only`, the `--rule`s are Rules 1, 2, 3 in the order given. At least two are needed, files are required, and `--rulebook` is a tool error.
+
+The first lines print each Rule's number and text. A table follows, with one row per file sorted by path, one column per Rule, and a final `Mean` row:
+
+```text
+Rule 1: Never use the any type.
+Rule 2: Never use any.
+                 Rule 1  Rule 2
+src/a.ts           0.61    0.48
+src/long/b.ts      0.59    0.58
+Mean               0.60    0.53
+```
+
+`compare` doesn't judge. It has no pass threshold, margin or reruns, and reports no pass, fail or **Uncertain**: each Score is a single answer from Jev, so an entry's own pass threshold, margin and reruns are ignored. It never reads or writes the [Verdict cache](#verdict-cache), so every Score is a fresh answer. Comparing a Rule with its own text therefore shows how much Jev's Scores vary from run to run.
+
+It exits `0` whatever the Scores. A file Jev doesn't answer is a tool error and exits `2`, as in a check run, and so do the errors above. Rate limits, `--concurrency` and missing Jev credentials work as they do in a check run. `compare` accepts only `--rule`, `--only`, `--rulebook` and `--concurrency`; `--fail-fast`, `--pass-threshold`, `--margin`, `--reruns`, `--cache-dir` and `--no-cache` are rejected.
+
+Because the first argument that isn't a flag picks the subcommand, a check run on a file literally named `compare` must give it first as `./compare`.
+
 ## As a pre-commit check
 
 Pass the staged files. Rulebook skips the ones no Rule applies to, and a file that was only renamed costs no call because its Scores are in the [Verdict cache](#verdict-cache):

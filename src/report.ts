@@ -1,4 +1,4 @@
-import { Array, Duration, Match, Option } from 'effect'
+import { Array, Duration, Match, Option, Order } from 'effect'
 import { failingJudgment, RATE_LIMIT_MAX_ATTEMPTS, uncertainJudgment } from './rulebook.ts'
 import type {
   Judgment,
@@ -6,8 +6,10 @@ import type {
   MissingCredentials,
   PassThreshold,
   RateLimited,
+  Rule,
   RuleName,
   RulebookRule,
+  ScoresOfFile,
   ToolError,
   Verdict,
 } from './rulebook.ts'
@@ -120,6 +122,51 @@ export const formatUncertainVerdict = (path: string, { score, samples, isPass }:
   return `${path}: ${outcome} (follows the rule: ${score.toFixed(2)}; samples ${sampleList})`
 }
 
+const COLUMN_GAP = '  '
+
+export const formatComparison = (
+  rules: ReadonlyArray<Rule>,
+  files: ReadonlyArray<ScoresOfFile>,
+  fileCount: number,
+): ReadonlyArray<string> => {
+  if (Array.isReadonlyArrayEmpty(files)) {
+    return [formatNoRuleApplies(fileCount)]
+  }
+  return [...formatRuleLines(rules), ...formatScoreTable(rules, files)]
+}
+
+const formatRuleLines = (rules: ReadonlyArray<Rule>) =>
+  Array.map(rules, (rule, index) => `${formatRuleHeader(index)}: ${rule}`)
+
+const formatRuleHeader = (ruleIndex: number) => `Rule ${ruleIndex + 1}`
+
+const formatScoreTable = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<ScoresOfFile>) => {
+  const headers = Array.map(rules, (_, index) => formatRuleHeader(index))
+  const sortedFiles = Array.sort(
+    files,
+    Order.mapInput(Order.String, ({ path }: ScoresOfFile) => path),
+  )
+  const labels = ['Mean', ...Array.map(sortedFiles, ({ path }) => path)]
+  const labelWidth = Math.max(...Array.map(labels, (label) => label.length))
+  const formatRow = (label: string, cells: ReadonlyArray<string>) => {
+    const paddedCells = Array.zipWith(headers, cells, (header, cell) => cell.padStart(header.length))
+    return [label.padEnd(labelWidth), ...paddedCells].join(COLUMN_GAP)
+  }
+  const fileRows = Array.map(sortedFiles, ({ path, scores }) => formatRow(path, Array.map(scores, formatScore)))
+  const meanRow = formatRow('Mean', Array.map(meanScorePerRule(rules, files), formatScore))
+  return [formatRow('', headers), ...fileRows, meanRow]
+}
+
+const meanScorePerRule = (rules: ReadonlyArray<Rule>, files: ReadonlyArray<ScoresOfFile>) => {
+  const noScores: ReadonlyArray<number> = Array.map(rules, () => 0)
+  const sums = Array.reduce(files, noScores, (sumsSoFar, { scores }) =>
+    Array.zipWith(sumsSoFar, scores, (sum, score) => sum + score),
+  )
+  return Array.map(sums, (sum) => sum / files.length)
+}
+
+const formatScore = (score: number) => score.toFixed(2)
+
 export const RULE_AND_RULEBOOK_CONFLICT_LINE = "rulebook: --rule and --rulebook can't be used together"
 
 export const ONLY_AND_RULE_CONFLICT_LINE = "rulebook: --only and --rule can't be used together"
@@ -136,6 +183,12 @@ export const formatUnknownRuleNames = ({
 
 const formatNameList = (names: ReadonlyArray<string>) => Array.map(names, (name) => JSON.stringify(name)).join(', ')
 
+export const ONLY_WITHOUT_RULE_LINE = 'rulebook: compare --only needs at least one --rule to compare it with'
+
+export const TOO_FEW_RULES_TO_COMPARE_LINE = 'rulebook: compare needs at least two --rule, or --only and one --rule'
+
+export const RULEBOOK_WITHOUT_ONLY_LINE = 'rulebook: compare --rulebook needs --only to name the Rule to compare'
+
 export const NO_FILES_GIVEN_LINE = 'rulebook: --rule needs files to check'
 
 export const formatNoRulebookFile = (directory: string) =>
@@ -151,6 +204,9 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
     Match.tag('NoRulebookFile', ({ directory }) => [formatNoRulebookFile(directory)]),
     Match.tag('RuleAndRulebookConflict', () => [RULE_AND_RULEBOOK_CONFLICT_LINE]),
     Match.tag('OnlyAndRuleConflict', () => [ONLY_AND_RULE_CONFLICT_LINE]),
+    Match.tag('OnlyWithoutRule', () => [ONLY_WITHOUT_RULE_LINE]),
+    Match.tag('TooFewRulesToCompare', () => [TOO_FEW_RULES_TO_COMPARE_LINE]),
+    Match.tag('RulebookWithoutOnly', () => [RULEBOOK_WITHOUT_ONLY_LINE]),
     Match.tag('UnknownRuleNames', ({ path, unknownNames, knownNames }) => [
       formatUnknownRuleNames({ path, unknownNames, knownNames }),
     ]),

@@ -1,22 +1,14 @@
-import { Array, Duration, Number, Effect, FileSystem, Option, Predicate, Ref, Schedule, Schema } from 'effect'
-import { Decision } from 'effect/ai'
-import type { AiError } from 'effect/ai'
-import type { DecisionModel } from 'effect/ai'
-import {
-  DecisionModelAccess,
-  isFailing,
-  RATE_LIMIT_MAX_ATTEMPTS,
-  UnansweredFile,
-  UnreadableFile,
-  Verdict,
-} from './rulebook.ts'
-import type { Concurrency, Margin, PassThreshold, RateLimited, Rule, RulebookRule } from './rulebook.ts'
+import { Array, Number, Effect, Option, Ref, Schema } from 'effect'
+import { askJevHowLikelyTheFileFollows } from './ask-jev.ts'
+import type { AskingJev } from './ask-jev.ts'
+import { readFiles } from './read-files.ts'
+import type { SourceFile } from './read-files.ts'
+import { DecisionModelAccess, isFailing, Verdict } from './rulebook.ts'
+import type { Concurrency, Margin, PassThreshold, RulebookRule } from './rulebook.ts'
 import { makeVerdictCacheKey, VerdictCache } from './verdict-cache.ts'
 import type { OpenVerdictCache, Samples, VerdictCacheKey } from './verdict-cache.ts'
 
 const SCORE_TOLERANCE = 1e-9
-const RATE_LIMIT_FIRST_BACKOFF = Duration.seconds(1)
-export const RATE_LIMIT_LONGEST_BACKOFF = Duration.seconds(60)
 
 class FailedFast extends Schema.TaggedError<FailedFast, { readonly brand: unique symbol }>()('FailedFast', {}) {}
 
@@ -30,17 +22,10 @@ export interface CacheSettings {
   readonly isReadSkipped: boolean
 }
 
-interface Judging {
-  readonly decisionModel: DecisionModel.DecisionModel
+interface Judging extends AskingJev {
   readonly modelName: string
   readonly cache: OpenVerdictCache
   readonly isReadSkipped: boolean
-  readonly onRateLimited: (rateLimited: RateLimited) => Effect.Effect<void>
-}
-
-interface SourceFile {
-  readonly path: string
-  readonly content: string
 }
 
 export const checkFiles = (
@@ -49,7 +34,7 @@ export const checkFiles = (
   concurrency: Concurrency,
   isFailFast: boolean,
   { directory, isReadSkipped }: CacheSettings,
-  onRateLimited: Judging['onRateLimited'],
+  onRateLimited: AskingJev['onRateLimited'],
 ) =>
   Effect.gen(function* () {
     const pathsSomeRuleAppliesTo = Array.filter(paths, (path) => Array.some(rules, (rule) => rule.appliesTo(path)))
@@ -70,22 +55,6 @@ export const checkFiles = (
         )
       }),
     )
-  })
-
-const readFiles = (paths: ReadonlyArray<string>) => Effect.forEach(paths, readFile)
-
-const readFile = (path: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem
-    const content = yield* fileSystem
-      .readFileString(path)
-      .pipe(
-        Effect.mapError(
-          ({ reason: { _tag, description } }) =>
-            new UnreadableFile({ path, reason: _tag, description: description ?? 'could not read the file' }),
-        ),
-      )
-    return { path, content }
   })
 
 const judgeFiles = (
@@ -174,7 +143,7 @@ const needsRevalidation = ({ passThreshold, maybeRerunning }: RulebookRule, cach
 const askJevForSamples = (judging: Judging, rulebookRule: RulebookRule, file: SourceFile) =>
   Effect.gen(function* () {
     const { passThreshold, maybeRerunning } = rulebookRule
-    const askJev = askJevHowLikelyTheFileFollows(judging, rulebookRule, file)
+    const askJev = askJevHowLikelyTheFileFollows(judging, rulebookRule.rule, file)
     const firstSample = yield* askJev
     const rerunSamples = yield* Option.match(maybeRerunning, {
       onNone: () => Effect.succeed([]),
@@ -208,52 +177,7 @@ const makeVerdict = (
   })
 }
 
-const askJevHowLikelyTheFileFollows = (
-  { decisionModel, onRateLimited }: Judging,
-  { rule }: RulebookRule,
-  file: SourceFile,
-) =>
-  Effect.gen(function* () {
-    const response = yield* decisionModel.decide(followsTheRule(rule), { input: { content: file.content } }).pipe(
-      Effect.retry(retryWhileRateLimited(file.path, onRateLimited)),
-      Effect.mapError(
-        ({ reason: { _tag, message } }) => new UnansweredFile({ path: file.path, reason: _tag, description: message }),
-      ),
-    )
-    return response.answers.follows.probability
-  })
-
-const retryWhileRateLimited = (path: string, onRateLimited: Judging['onRateLimited']) =>
-  Schedule.exponential(RATE_LIMIT_FIRST_BACKOFF).pipe(
-    Schedule.jittered,
-    Schedule.setInputType<AiError.AiError>(),
-    Schedule.modifyDelay(({ input: { reason }, duration }) => {
-      const backoff = Duration.min(roundedUpForReadability(duration), RATE_LIMIT_LONGEST_BACKOFF)
-      const maybeRetryAfter = isRateLimit(reason) ? Option.fromNullishOr(reason.retryAfter) : Option.none()
-      return Effect.succeed(Option.getOrElse(maybeRetryAfter, () => backoff))
-    }),
-    Schedule.while(({ input: { reason } }) => isRateLimit(reason)),
-    Schedule.upTo({ times: RATE_LIMIT_MAX_ATTEMPTS - 1 }),
-    Schedule.tap(({ attempt, duration }) => onRateLimited({ path, wait: duration, attempt: attempt + 1 })),
-  )
-
-const isRateLimit = (reason: AiError.AiErrorReason) => Predicate.isTagged(reason, 'RateLimitError')
-
-const roundedUpForReadability = (duration: Duration.Duration) =>
-  Duration.seconds(Math.ceil(Duration.toSeconds(duration)))
-
 const isAtOrAbove = (score: number, passThreshold: PassThreshold) => score + SCORE_TOLERANCE >= passThreshold
 
 const isWithinMargin = (score: number, passThreshold: PassThreshold, margin: Margin) =>
   Math.abs(score - passThreshold) <= margin + SCORE_TOLERANCE
-
-const followsTheRule = (rule: Rule) =>
-  Decision.make({
-    input: Schema.Struct({ content: Schema.String }),
-    decisions: {
-      follows: Decision.probability({
-        instructions: rule,
-        criteria: { true: 'The file follows the rule.', false: 'The file breaks the rule.' },
-      }),
-    },
-  })

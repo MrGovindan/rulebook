@@ -60,6 +60,15 @@ interface RunOptions {
 export const run = (args: ReadonlyArray<string>, cannedAnswers: CannedAnswers = {}, options: RunOptions = {}) =>
   runCommand(args, cannedAnswers, [], options)
 
+export const runCompare = (
+  args: ReadonlyArray<string>,
+  cannedAnswers: CannedAnswers = {},
+  options: Omit<RunOptions, 'cacheDirectory' | 'usesDefaultCacheLocation'> = {},
+) => runCommand(['compare', ...args], cannedAnswers, [], { ...options, usesDefaultCacheLocation: true })
+
+export const runCompareWithoutCredentials = (args: ReadonlyArray<string>, missingKeys: ReadonlyArray<string>) =>
+  runCommand(['compare', ...args], {}, missingKeys, { usesDefaultCacheLocation: true })
+
 export const runWithoutCredentials = (
   args: ReadonlyArray<string>,
   missingKeys: ReadonlyArray<string>,

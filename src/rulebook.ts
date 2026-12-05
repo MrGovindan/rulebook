@@ -67,6 +67,21 @@ export class UnknownRuleNames extends Schema.TaggedError<UnknownRuleNames, { rea
   },
 ) {}
 
+export class OnlyWithoutRule extends Schema.TaggedError<OnlyWithoutRule, { readonly brand: unique symbol }>()(
+  'OnlyWithoutRule',
+  {},
+) {}
+
+export class TooFewRulesToCompare extends Schema.TaggedError<TooFewRulesToCompare, { readonly brand: unique symbol }>()(
+  'TooFewRulesToCompare',
+  {},
+) {}
+
+export class RulebookWithoutOnly extends Schema.TaggedError<RulebookWithoutOnly, { readonly brand: unique symbol }>()(
+  'RulebookWithoutOnly',
+  {},
+) {}
+
 export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonly brand: unique symbol }>()(
   'UnansweredFile',
   {
@@ -112,6 +127,9 @@ export type ToolError =
   | NoRulebookFile
   | RuleAndRulebookConflict
   | OnlyAndRuleConflict
+  | OnlyWithoutRule
+  | TooFewRulesToCompare
+  | RulebookWithoutOnly
   | UnknownRuleNames
   | UnansweredFile
   | NoFilesGiven
@@ -150,3 +168,8 @@ export const failingJudgment = (verdict: Verdict) => Option.filter(verdict.judgm
 export const uncertainJudgment = (verdict: Verdict) => Option.filter(verdict.judgment, ({ isUncertain }) => isUncertain)
 
 export const isFailing = (verdict: Verdict) => Option.isSome(failingJudgment(verdict))
+
+export interface ScoresOfFile {
+  readonly path: string
+  readonly scores: ReadonlyArray<number>
+}

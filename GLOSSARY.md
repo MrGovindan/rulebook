@@ -1,11 +1,15 @@
 # Rulebook
 
-A command-line checker that asks a decision model whether code files follow a project's plain-English rules.
+A command-line checker that asks **Jev**, a decision model, whether code files follow a project's plain-English rules.
 
 ## Language
 
+**Jev**:
+The decision model Rulebook asks whether a file follows a **Rule**. Each user chooses which of its models answers.
+_Avoid_: The decision model, the model, the LLM, the AI
+
 **Rule**:
-A single plain-English statement about how code in a project should be written, judged by the decision model rather than by code. It applies to the files its **Rulebook file** entry selects.
+A single plain-English statement about how code in a project should be written, judged by **Jev** rather than by code. It applies to the files its **Rulebook file** entry selects.
 _Avoid_: Lint rule, check, policy
 
 **Rulebook**:
@@ -21,11 +25,11 @@ The short label a **Rule** carries in the **Rulebook file**, unique within it an
 _Avoid_: Id, title, label
 
 **Verdict**:
-The outcome for one file against one **Rule**: **pass** or **fail**, with its **Score**, or **not judged** when a **Fail fast** run stopped before reaching it. Its **Score** is the mean of its samples, one or more answers from the decision model. It passes when its **Score** is at or above the **Pass threshold**. A file the model left unanswered has no **Verdict**.
+The outcome for one file against one **Rule**: **pass** or **fail**, with its **Score**, or **not judged** when a **Fail fast** run stopped before reaching it. Its **Score** is the mean of its samples, one or more answers from **Jev**. It passes when its **Score** is at or above the **Pass threshold**. A file **Jev** left unanswered has no **Verdict**.
 _Avoid_: Result, finding, violation
 
 **Score**:
-How likely the decision model judges it that one file follows one **Rule**, from 0 to 1. When the model is asked more than once, the mean of its answers.
+How likely **Jev** judges it that one file follows one **Rule**, from 0 to 1. When **Jev** is asked more than once, the mean of its answers.
 _Avoid_: Probability, confidence, mark
 
 **Pass threshold**:
@@ -41,5 +45,5 @@ A run that stops judging at the first failing **Verdict**; the **Verdicts** it h
 _Avoid_: Bail, early exit
 
 **Verdict cache**:
-The Scores Rulebook keeps from earlier runs, one entry per file's contents, **Rule** text and model, so that a file that is unchanged or only renamed isn't sent to the model again. Pass or fail is decided again on every run, from the current **Pass threshold**.
+The Scores Rulebook keeps from earlier runs, one entry per file's contents, **Rule** text and **Jev** model, so that a file that is unchanged or only renamed isn't sent to **Jev** again. Pass or fail is decided again on every run, from the current **Pass threshold**.
 _Avoid_: Cache (alone), memo, history

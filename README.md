@@ -142,11 +142,11 @@ Code reads top-down (pass-threshold 0.55, margin 0.10)
   src/jev.ts: passes (follows the rule: 0.57; samples 0.52, 0.60, 0.59)
 ```
 
-The section is information only: an Uncertain file still passes or fails on its mean, and the exit code doesn't change. Use it to tune. A file that keeps showing up there is one the model can't judge confidently against this Rule. Reword the Rule so it's clearer, or move the pass threshold if the file is truly fine (or truly not). More reruns make the mean steadier but cost a call each.
+The section is information only: an Uncertain file still passes or fails on its mean, and the exit code doesn't change. Use it to tune. A file that keeps showing up there is one Jev can't judge confidently against this Rule. Reword the Rule so it's clearer, or move the pass threshold if the file is truly fine (or truly not). More reruns make the mean steadier but cost a call each.
 
 ## Verdict cache
 
-Rulebook remembers the Scores Jev gave, so a run over files it has already judged makes no calls. Each entry is keyed on the file's contents, the Rule's text and the model (`RULEBOOK_JEV_MODEL`). The path isn't part of the key: Jev is shown only the contents, so a renamed or moved file reuses its Scores. Editing the file, rewording the Rule or changing the model makes Rulebook ask Jev again.
+Rulebook remembers the Scores Jev gave, so a run over files it has already judged makes no calls. Each entry is keyed on the file's contents, the Rule's text and the Jev model (`RULEBOOK_JEV_MODEL`). The path isn't part of the key: Jev is shown only the contents, so a renamed or moved file reuses its Scores. Editing the file, rewording the Rule or changing the model makes Rulebook ask Jev again.
 
 Pass or fail is decided again on every run, so changing a Rule's `pass-threshold` reuses the cached Scores. When a cached file has a single Score that now falls within a Rule's `margin`, Rulebook judges it again, with its reruns, and replaces the entry. A request Jev didn't answer is never cached.
 

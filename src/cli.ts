@@ -20,6 +20,7 @@ import {
   Reruns,
   Rule,
   RuleBroken,
+  RuleName,
 } from './rulebook.ts'
 import type { MissingCredentials, RulebookRule, ToolError, Verdict } from './rulebook.ts'
 
@@ -29,6 +30,7 @@ export const rulebook = Command.make(
     files: Argument.String('files').pipe(Argument.variadic()),
     maybeRule: Flag.String('rule').pipe(Flag.withSchema(Rule), Flag.optional),
     maybeGivenRulebookFilePath: Flag.String('rulebook').pipe(Flag.optional),
+    onlyRuleNames: Flag.String('only').pipe(Flag.withSchema(RuleName), Flag.atLeast(0)),
     maybePassThreshold: Flag.Finite('pass-threshold').pipe(Flag.withSchema(PassThreshold), Flag.optional),
     concurrency: Flag.Int('concurrency').pipe(Flag.withSchema(Concurrency), Flag.withDefault(DEFAULT_CONCURRENCY)),
     maybeMargin: Flag.Finite('margin').pipe(Flag.withSchema(Margin), Flag.optional),

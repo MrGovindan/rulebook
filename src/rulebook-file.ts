@@ -7,11 +7,13 @@ import {
   Margin,
   NoFilesGiven,
   NoRulebookFile,
+  OnlyAndRuleConflict,
   PassThreshold,
   Reruns,
   Rule,
   RuleAndRulebookConflict,
   RuleName,
+  UnknownRuleNames,
   UnreadableFile,
 } from './rulebook.ts'
 import type { Rerunning, RulebookRule } from './rulebook.ts'
@@ -45,11 +47,18 @@ const RulebookFile = Schema.Struct({
   rules: Schema.Array(RulebookFileRule).check(Schema.isMinLength(1), hasUniqueNames),
 })
 
-type RulebookFileError = NoRulebookFile | RuleAndRulebookConflict | UnreadableFile | BrokenRulebookFile
+type RulebookFileError =
+  | NoRulebookFile
+  | RuleAndRulebookConflict
+  | OnlyAndRuleConflict
+  | UnknownRuleNames
+  | UnreadableFile
+  | BrokenRulebookFile
 
 export interface RuleSource {
   readonly maybeRule: Option.Option<Rule>
   readonly maybeGivenRulebookFilePath: Option.Option<string>
+  readonly onlyRuleNames: ReadonlyArray<RuleName>
   readonly maybePassThreshold: Option.Option<PassThreshold>
   readonly maybeMargin: Option.Option<Margin>
   readonly maybeReruns: Option.Option<Reruns>
@@ -70,6 +79,7 @@ export const RULEBOOK_FILE_NAME = 'rulebook.yml'
 export const readRules = ({
   maybeRule,
   maybeGivenRulebookFilePath,
+  onlyRuleNames,
   maybePassThreshold,
   maybeMargin,
   maybeReruns,
@@ -78,6 +88,10 @@ export const readRules = ({
     const isRuleAndRulebookConflicting = Option.isSome(maybeRule) && Option.isSome(maybeGivenRulebookFilePath)
     if (isRuleAndRulebookConflicting) {
       return yield* new RuleAndRulebookConflict()
+    }
+    const isOnlyAndRuleConflicting = Option.isSome(maybeRule) && Array.isReadonlyArrayNonEmpty(onlyRuleNames)
+    if (isOnlyAndRuleConflicting) {
+      return yield* new OnlyAndRuleConflict()
     }
     if (Option.isSome(maybeRule)) {
       const passThreshold = Option.getOrElse(maybePassThreshold, () => DEFAULT_PASS_THRESHOLD)
@@ -88,7 +102,7 @@ export const readRules = ({
       onNone: () => findRulebookFile,
       onSome: Effect.succeed,
     })
-    const { rules, listFilesTheRulesSelect } = yield* readRulebookFile(rulebookFilePath)
+    const { rules, listFilesTheRulesSelect } = yield* readRulebookFile(rulebookFilePath, onlyRuleNames)
     return { rules, maybeRulebookFilePath: Option.some(rulebookFilePath), listFilesTheRulesSelect }
   })
 
@@ -131,17 +145,34 @@ const makeRuleFromFlags = (
 const toRerunning = (maybeMargin: Option.Option<Margin>, maybeReruns: Option.Option<Reruns>) =>
   Option.all({ margin: maybeMargin, reruns: maybeReruns })
 
-const readRulebookFile = (rulebookFilePath: string) =>
+const readRulebookFile = (rulebookFilePath: string, onlyRuleNames: ReadonlyArray<RuleName>) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const text = yield* readRulebookFileText(rulebookFilePath)
     const parsed = yield* parseYaml(text, rulebookFilePath)
     const rulebookFile = yield* decodeRulebookFile(parsed, rulebookFilePath)
+    const entries = yield* selectNamedRules(rulebookFile.rules, onlyRuleNames, rulebookFilePath)
     const directory = path.dirname(path.resolve(rulebookFilePath))
-    const rules = Array.map(rulebookFile.rules, (entry) => toRulebookRule(entry, directory, path))
-    const listFilesTheRulesSelect = listFilesSelectedBy(rulebookFile.rules, directory)
+    const rules = Array.map(entries, (entry) => toRulebookRule(entry, directory, path))
+    const listFilesTheRulesSelect = listFilesSelectedBy(entries, directory)
     return { rules, listFilesTheRulesSelect }
   })
+
+const selectNamedRules = (
+  entries: ReadonlyArray<typeof RulebookFileRule.Type>,
+  onlyRuleNames: ReadonlyArray<RuleName>,
+  rulebookFilePath: string,
+) => {
+  if (Array.isReadonlyArrayEmpty(onlyRuleNames)) {
+    return Effect.succeed(entries)
+  }
+  const knownNames = Array.map(entries, ({ name }) => name)
+  const unknownNames = Array.difference(Array.dedupe(onlyRuleNames), knownNames)
+  if (Array.isReadonlyArrayNonEmpty(unknownNames)) {
+    return Effect.fail(new UnknownRuleNames({ path: rulebookFilePath, unknownNames, knownNames }))
+  }
+  return Effect.succeed(Array.filter(entries, ({ name }) => Array.contains(onlyRuleNames, name)))
+}
 
 const toUnreadableFile =
   (path: string) =>

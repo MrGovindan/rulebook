@@ -122,6 +122,20 @@ export const formatUncertainVerdict = (path: string, { score, samples, isPass }:
 
 export const RULE_AND_RULEBOOK_CONFLICT_LINE = "rulebook: --rule and --rulebook can't be used together"
 
+export const ONLY_AND_RULE_CONFLICT_LINE = "rulebook: --only and --rule can't be used together"
+
+export const formatUnknownRuleNames = ({
+  path,
+  unknownNames,
+  knownNames,
+}: {
+  readonly path: string
+  readonly unknownNames: ReadonlyArray<string>
+  readonly knownNames: ReadonlyArray<string>
+}) => `rulebook: ${path}: no Rule named ${formatNameList(unknownNames)}; its Rules are ${formatNameList(knownNames)}`
+
+const formatNameList = (names: ReadonlyArray<string>) => Array.map(names, (name) => JSON.stringify(name)).join(', ')
+
 export const NO_FILES_GIVEN_LINE = 'rulebook: --rule needs files to check'
 
 export const formatNoRulebookFile = (directory: string) =>
@@ -136,6 +150,10 @@ export const formatToolErrorLines = (error: ToolError): ReadonlyArray<string> =>
   Match.value(error).pipe(
     Match.tag('NoRulebookFile', ({ directory }) => [formatNoRulebookFile(directory)]),
     Match.tag('RuleAndRulebookConflict', () => [RULE_AND_RULEBOOK_CONFLICT_LINE]),
+    Match.tag('OnlyAndRuleConflict', () => [ONLY_AND_RULE_CONFLICT_LINE]),
+    Match.tag('UnknownRuleNames', ({ path, unknownNames, knownNames }) => [
+      formatUnknownRuleNames({ path, unknownNames, knownNames }),
+    ]),
     Match.tag('NoFilesGiven', () => [NO_FILES_GIVEN_LINE]),
     Match.tag('BrokenRulebookFile', ({ path, problems }) =>
       Array.map(problems, (problem) => `rulebook: ${path}: ${problem}`),

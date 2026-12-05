@@ -26,6 +26,8 @@
               "BrokenRulebookFile",
               "NoRulebookFile",
               "RuleAndRulebookConflict",
+              "OnlyAndRuleConflict",
+              "UnknownRuleNames",
               "NoFilesGiven",
               "UnansweredFile",
               "BrokenVerdictCache",

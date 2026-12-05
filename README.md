@@ -34,7 +34,7 @@ Rulebook needs all three of `RULEBOOK_JEV_API_URL`, `RULEBOOK_JEV_API_KEY` and `
 ## Usage
 
 ```sh
-rulebook [files...] [--rule "<rule>" | --rulebook <path>] [options]
+rulebook [files...] [--rule "<rule>" | --rulebook <path>] [--only "<rule name>"...] [options]
 ```
 
 Rules come from one of three places:
@@ -42,6 +42,8 @@ Rules come from one of three places:
 - `--rule "<rule>"` checks every file against this one Rule. It can't be combined with `--rulebook`.
 - `--rulebook <path>` reads the Rules from that Rulebook file.
 - With neither flag, Rulebook uses the nearest `rulebook.yml` in the current directory or one of its parents.
+
+`--only "<rule name>"` runs just the named Rules from the Rulebook file. Repeat it to name several. It can't be combined with `--rule`, and a name the file doesn't have is a tool error that lists the names it does have. Each Rule keeps its own pass threshold, margin, reruns and `files`, and the run shares the Rulebook file's [Verdict cache](#verdict-cache), so it reuses the Scores a full run stored.
 
 With no files, Rulebook checks the files the Rules select. It needs a Rulebook file for that: `--rule` has no `files` patterns to list from, so `--rule` without files is a tool error. Rulebook lists the files under the Rulebook file's directory that each Rule's `files` patterns select, and skips the paths that directory's `.gitignore` ignores. It reads only that one `.gitignore`. Paths are shown relative to the current directory, as given paths are. When you give files, Rulebook checks those and doesn't list anything.
 
@@ -57,11 +59,11 @@ With no files, Rulebook checks the files the Rules select. It needs a Rulebook f
 
 ### Exit codes
 
-| Code | Meaning                                                                                                           |
-| ---- | ----------------------------------------------------------------------------------------------------------------- |
-| `0`  | Every file passes every Rule that applies to it, no Rule applies to any file, or the Jev credentials are missing. |
-| `1`  | At least one file breaks a Rule.                                                                                  |
-| `2`  | Tool error: a broken Rulebook file, an unreadable file, a request Jev didn't answer or a broken Verdict cache.    |
+| Code | Meaning                                                                                                                                               |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Every file passes every Rule that applies to it, no Rule applies to any file, or the Jev credentials are missing.                                     |
+| `1`  | At least one file breaks a Rule.                                                                                                                      |
+| `2`  | Tool error: a broken Rulebook file, a `--only` name the file doesn't have, an unreadable file, a request Jev didn't answer or a broken Verdict cache. |
 
 ### Output
 

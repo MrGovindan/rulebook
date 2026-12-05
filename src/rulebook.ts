@@ -53,6 +53,20 @@ export class RuleAndRulebookConflict extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('RuleAndRulebookConflict', {}) {}
 
+export class OnlyAndRuleConflict extends Schema.TaggedError<OnlyAndRuleConflict, { readonly brand: unique symbol }>()(
+  'OnlyAndRuleConflict',
+  {},
+) {}
+
+export class UnknownRuleNames extends Schema.TaggedError<UnknownRuleNames, { readonly brand: unique symbol }>()(
+  'UnknownRuleNames',
+  {
+    path: Schema.String,
+    unknownNames: Schema.Array(Schema.String),
+    knownNames: Schema.Array(Schema.String),
+  },
+) {}
+
 export class UnansweredFile extends Schema.TaggedError<UnansweredFile, { readonly brand: unique symbol }>()(
   'UnansweredFile',
   {
@@ -97,6 +111,8 @@ export type ToolError =
   | BrokenRulebookFile
   | NoRulebookFile
   | RuleAndRulebookConflict
+  | OnlyAndRuleConflict
+  | UnknownRuleNames
   | UnansweredFile
   | NoFilesGiven
   | BrokenVerdictCache

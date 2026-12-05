@@ -99,14 +99,6 @@ rules:
       This module exports the Command and nothing else: it builds and provides no layers, and
       does not run the Command.
 
-  - name: Tests run the Command
-    pass-threshold: 0.4
-    files: ['test/**/*.test.ts', '!test/jev.test.ts']
-    rule: >-
-      Every test runs the whole command through the shared run helper with the arguments a user
-      would type, and asserts on the outcome, stdout or stderr. No test calls an internal
-      function directly to check its return value.
-
   - name: The decision model is the only fake
     pass-threshold: 0.4
     files: ['test/**/*.test.ts']

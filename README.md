@@ -37,6 +37,8 @@ Rulebook needs all three of `RULEBOOK_JEV_API_URL`, `RULEBOOK_JEV_API_KEY` and `
 rulebook [files...] [--rule "<rule>" | --rulebook <path>] [--only "<rule name>"...] [options]
 ```
 
+To see how different wordings of a Rule score the same files, use [`rulebook compare`](#comparing-wordings-of-a-rule).
+
 Rules come from one of three places:
 
 - `--rule "<rule>"` checks every file against this one Rule. It can't be combined with `--rulebook`.
